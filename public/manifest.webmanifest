@@ -1,0 +1,10 @@
+{
+  "name": "Quavio",
+  "short_name": "Quavio",
+  "description": "Scan, order and pay at your table.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#00524a",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
