@@ -89,15 +89,19 @@ export function ManageProfilePage() {
   const save = async () => {
     const errs = {};
     if (!form.firstName.trim()) errs.firstName = 'First name is required';
-    if (!form.lastName.trim()) errs.lastName = 'Last name is required';
     if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) errs.email = 'Enter a valid email';
     setError(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
-    await updateProfile(form);
-    await refreshSession();
-    setBusy(false);
-    notify('Profile saved');
+    try {
+      await updateProfile({ ...form, hadPhoto: Boolean(user.photo) });
+      await refreshSession();
+      notify('Profile saved');
+    } catch (err) {
+      notify(err.message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

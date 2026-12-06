@@ -93,7 +93,7 @@ export function CouponSheet({ open, onClose, onApplied }) {
     setError('');
     try {
       onApplied(await applyCoupon(value));
-      notify(`${value.toUpperCase()} applied`);
+      notify(`${value.toUpperCase()} added · applied when you order`);
       onClose();
     } catch (err) {
       setError(err.message);
@@ -106,7 +106,7 @@ export function CouponSheet({ open, onClose, onApplied }) {
       open={open}
       onClose={onClose}
       title="Apply Coupon"
-      subtitle="Have a code from Quavio or the venue?"
+      subtitle="Have a code from the restaurant?"
     >
       <form
         onSubmit={(e) => {
@@ -128,16 +128,10 @@ export function CouponSheet({ open, onClose, onApplied }) {
           Apply
         </Button>
       </form>
-      <p className="mt-5 t-overline text-ink-3">Available for you</p>
-      <div className="mt-2 flex items-center gap-3 rounded-14 border border-dashed border-brand bg-mint-2 p-3.5">
-        <span className="min-w-0 flex-1">
-          <span className="block font-mono text-15 font-bold text-brand">WELCOME10</span>
-          <span className="text-12 text-ink-2">10% off your order, up to ₹200</span>
-        </span>
-        <Button size="xs" variant="outline" onClick={() => submit('WELCOME10')}>
-          Apply
-        </Button>
-      </div>
+      <p className="mt-4 text-13 text-ink-2">
+        The restaurant checks your code when you place the order. If it can’t be used, your order
+        still goes through at the full price.
+      </p>
     </Sheet>
   );
 }
@@ -151,7 +145,7 @@ export function ShareBillSheet({ open, onClose, venue, table, count, amount }) {
     [open, allowPay],
   );
   const share = async () => {
-    const url = `https://${link?.url}`;
+    const url = /^https?:/.test(link?.url || '') ? link.url : `https://${link?.url}`;
     if (navigator.share)
       await navigator
         .share({
@@ -202,7 +196,9 @@ export function ShareBillSheet({ open, onClose, venue, table, count, amount }) {
           icon={Copy}
           className="border border-line text-ink-1"
           onClick={() => {
-            navigator.clipboard?.writeText(`https://${link?.url}`);
+            navigator.clipboard?.writeText(
+              /^https?:/.test(link?.url || '') ? link.url : `https://${link?.url}`,
+            );
             notify('Link copied');
           }}
         >
@@ -228,9 +224,7 @@ export function ShareBillSheet({ open, onClose, venue, table, count, amount }) {
  */
 export function PlaceOrderSheet({ open, onClose, tab, count, amount, cardApplied, onPlace }) {
   const role = tab && tab.status === 'open' ? (tab.isHost ? 'host' : 'member') : 'solo';
-  const [choice, setChoice] = useState(
-    role === 'member' ? 'group' : role === 'host' ? 'group' : 'online',
-  );
+  const [choice, setChoice] = useState(role === 'solo' ? 'later' : 'group');
   const [busy, setBusy] = useState(false);
   const label =
     role === 'host'
@@ -315,30 +309,17 @@ export function PlaceOrderSheet({ open, onClose, tab, count, amount, cardApplied
             </OptionCard>
           </>
         ) : (
-          <>
-            <OptionCard
-              icon={Wallet}
-              title="Pay online"
-              checked={choice === 'online'}
-              onSelect={() => setChoice('online')}
-              name="place"
-            >
-              {role === 'solo'
-                ? 'Pay now with UPI or card. Your bill shows as Paid.'
-                : 'Pay for your own order now.'}
-            </OptionCard>
-            <OptionCard
-              icon={Clock}
-              title="Pay later"
-              checked={choice === 'later'}
-              onSelect={() => setChoice('later')}
-              name="place"
-            >
-              {role === 'solo'
-                ? 'Pay at the end of your meal. Your bill stays Unpaid in Bills until then.'
-                : 'Pay for your own order at the end of your meal.'}
-            </OptionCard>
-          </>
+          <OptionCard
+            icon={Clock}
+            title="Pay after your meal"
+            checked={choice === 'later'}
+            onSelect={() => setChoice('later')}
+            name="place"
+          >
+            {role === 'solo'
+              ? 'Your bill is ready once your food is served. Pay online or at the counter from the Bill tab.'
+              : 'Pay for your own order at the end of your meal.'}
+          </OptionCard>
         )}
       </div>
       {tab?.status === 'closed' && (

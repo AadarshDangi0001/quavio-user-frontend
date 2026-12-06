@@ -293,7 +293,7 @@ const DIETS = [
   { id: 'veg', label: 'Vegetarian', dot: 'bg-brand' },
   { id: 'nonveg', label: 'Non-Vegetarian', dot: 'bg-danger' },
   { id: 'egg', label: 'Eggetarian', dot: 'bg-egg' },
-  { id: 'vegan', label: 'Vegan' },
+  { id: 'jain', label: 'Jain' },
 ];
 const ALLERGIES = ['Peanuts', 'Tree Nuts', 'Dairy', 'Gluten', 'Shellfish', 'Soy', 'Eggs', 'Fish'];
 

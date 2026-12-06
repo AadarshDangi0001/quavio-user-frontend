@@ -1,91 +1,186 @@
-import {
-  categories,
-  drinkIds,
-  filterOptions,
-  items,
-  modifierGroups,
-  sections,
-  usualIds,
-} from '@/mocks/data/menu';
-import { venues } from '@/mocks/data/seed';
-import { db, itemById } from '@/mocks/db';
+import { http } from '@/api/client';
+import { filterOptions } from '@/mocks/data/menu';
 
-import { apiError, call } from './request';
-
-const venueId = () => db.dine?.venueId || 'skygarden';
-
-/** Menu home: venue banner, usuals, drinks and the "Browse menu" grid. */
-export const getMenuHome = () =>
-  call(
-    () => ({
-      venue: venues[venueId()],
-      usuals: usualIds.map(itemById),
-      drinks: drinkIds.map(itemById),
-      sections,
-    }),
-    { url: `/venues/${venueId()}/menu/home` },
-  );
-
-export const getCategories = () =>
-  call(() => categories, { url: `/venues/${venueId()}/menu/categories` });
-
-/** One food category (e.g. Biryanis) with its popular items and the full list. */
-export const getCategory = (id) =>
-  call(
-    () => {
-      const category = categories.find((c) => c.id === id);
-      if (!category) throw apiError('Category not found', 404);
-      const list = items.filter((i) => i.category === id);
-      return {
-        category,
-        popular: list.filter((i) => i.popular || i.badge).slice(0, 4),
-        items: list,
-      };
-    },
-    { url: `/venues/${venueId()}/menu/categories/${id}` },
-  );
+import { toItem } from './mappers';
+import { apiError } from './request';
+import { readDine } from './session';
 
 /**
- * A top-level section (Food, Cocktails…) with tabs for its categories.
- * Food is grouped by category; drink sections are a flat list.
+ * Menu of the restaurant you're seated at, from the public menu API:
+ *   backend Category    → "section"   (Breakfast, Mains… — the Browse menu grid)
+ *   backend Subcategory → "category"  (tabs inside a section)
+ *   backend Food        → item
+ * The whole menu is fetched once per restaurant and kept for a few minutes.
  */
-export const getSection = (id = 'food') =>
-  call(
-    () => {
-      const section = sections.find((s) => s.id === id);
-      if (!section) throw apiError('Menu section not found', 404);
-      if (id === 'food') {
-        const order = (c) => (c.id === 'starters' ? -1 : 0);
-        const groups = [...categories]
-          .sort((a, b) => order(a) - order(b))
-          .map((c) => ({
-            ...c,
-            items: items.filter((i) => i.category === c.id && i.section === 'food'),
-          }))
-          .filter((g) => g.items.length);
-        return { section, sections, groups };
-      }
-      const list = items.filter((i) => i.section === id);
-      return { section, sections, groups: [{ id, name: section.name, about: '', items: list }] };
-    },
-    { url: `/venues/${venueId()}/menu/sections/${id}` },
-  );
+const TTL = 3 * 60 * 1000;
+let cache = null; // { restaurantId, at, promise }
 
-export const getItem = (id) =>
-  call(
-    () => {
-      const item = itemById(id);
-      if (!item) throw apiError('This dish is no longer on the menu', 404);
+const restaurantId = () => {
+  const id = readDine()?.restaurantId;
+  if (!id) throw apiError('Scan the QR on your table to see the menu');
+  return id;
+};
+
+async function fetchAllFoods(rid) {
+  const foods = [];
+  for (let page = 1; page <= 20; page += 1) {
+    const { foods: batch = [], pagination } = await http.get('/public/menu/foods', {
+      restaurantId: rid,
+      page: String(page),
+      limit: '100',
+    });
+    foods.push(...batch);
+    if (!pagination || page >= pagination.totalPages) break;
+  }
+  return foods;
+}
+
+async function fetchMenu(rid) {
+  const menus = await http.get('/public/menu/menus', { restaurantId: rid });
+  const [categoryLists, subcategories, foods] = await Promise.all([
+    Promise.all(
+      (menus || []).map((m) =>
+        http.get('/public/menu/categories', { restaurantId: rid, menuId: String(m._id) }),
+      ),
+    ),
+    http.get('/public/menu/subcategories', { restaurantId: rid }),
+    fetchAllFoods(rid),
+  ]);
+  const backendCategories = categoryLists.flat();
+
+  const subToSection = Object.fromEntries(
+    (subcategories || []).map((s) => [String(s._id), String(s.categoryId?._id ?? s.categoryId)]),
+  );
+  const items = foods.map((f) => toItem(f, subToSection));
+
+  const countBy = (key) =>
+    items.reduce((acc, i) => ((acc[i[key]] = (acc[i[key]] || 0) + 1), acc), {});
+  const perSection = countBy('section');
+  const perCategory = countBy('category');
+
+  const sections = backendCategories
+    .map((c) => ({
+      id: String(c._id),
+      name: c.name,
+      image: c.image || null,
+      count: perSection[String(c._id)] || 0,
+      about: c.description || '',
+    }))
+    .filter((s) => s.count > 0);
+  const sectionById = Object.fromEntries(sections.map((s) => [s.id, s]));
+
+  const categories = (subcategories || [])
+    .map((s) => {
+      const sectionId = subToSection[String(s._id)];
       return {
-        ...item,
-        groups: item.modifiers.map((m) => modifierGroups[m]).filter(Boolean),
-        pairings: items.filter((i) => i.category === item.category && i.id !== id).slice(0, 4),
+        id: String(s._id),
+        section: sectionId,
+        name: s.name,
+        image: s.image || sectionById[sectionId]?.image || null,
+        banner: s.image || sectionById[sectionId]?.image || null,
+        about: s.description || '',
+        facts: sectionById[sectionId] ? [sectionById[sectionId].name] : [],
+        count: perCategory[String(s._id)] || 0,
       };
-    },
-    { url: `/venues/${venueId()}/menu/items/${id}` },
-  );
+    })
+    .filter((c) => c.count > 0);
 
-export const getFilterOptions = () => call(() => filterOptions, { url: '/menu/filters' });
+  return { sections, categories, items };
+}
+
+/** The current restaurant's menu (cached). */
+export function loadMenu({ fresh = false } = {}) {
+  const rid = restaurantId();
+  const stale = !cache || cache.restaurantId !== rid || Date.now() - cache.at > TTL;
+  if (fresh || stale) {
+    const promise = fetchMenu(rid).catch((err) => {
+      if (cache?.promise === promise) cache = null;
+      throw err;
+    });
+    cache = { restaurantId: rid, at: Date.now(), promise };
+  }
+  return cache.promise;
+}
+
+export const clearMenuCache = () => {
+  cache = null;
+};
+
+/** Look up dishes by id (used to put photos and veg marks on order lines). */
+export async function itemsById() {
+  try {
+    const { items } = await loadMenu();
+    return Object.fromEntries(items.map((i) => [i.id, i]));
+  } catch {
+    return {};
+  }
+}
+
+const popularOf = (items) => {
+  const picked = items.filter((i) => i.available && i.popular);
+  return (picked.length ? picked : items.filter((i) => i.available && i.badge)).slice(0, 8);
+};
+
+const DRINKS = /drink|beverage|coffee|tea|shake|juice|bar|cocktail|mocktail|smoothie|cooler/i;
+
+/** Menu home: popular dishes, a drinks rail (when the menu has drinks) and the Browse menu grid. */
+export async function getMenuHome() {
+  const { sections, items } = await loadMenu();
+  const drinkSection = sections.find((s) => DRINKS.test(s.name));
+  return {
+    popular: popularOf(items),
+    drinks: drinkSection
+      ? items.filter((i) => i.section === drinkSection.id && i.available).slice(0, 8)
+      : [],
+    drinkSection: drinkSection || null,
+    sections,
+  };
+}
+
+/** "All Categories": every subcategory that has dishes. */
+export async function getCategories() {
+  const { categories } = await loadMenu();
+  return categories;
+}
+
+/** One subcategory with its popular dishes and the full list. */
+export async function getCategory(id) {
+  const { categories, items } = await loadMenu();
+  const category = categories.find((c) => c.id === id);
+  if (!category) throw apiError('Category not found', 404);
+  const list = items.filter((i) => i.category === id);
+  return {
+    category,
+    popular: list.filter((i) => i.popular || i.badge).slice(0, 4),
+    items: list,
+  };
+}
+
+/** A section (backend category) with a tab per subcategory. */
+export async function getSection(id) {
+  const { sections, categories, items } = await loadMenu();
+  const section = sections.find((s) => s.id === id) || sections[0];
+  if (!section) throw apiError('This menu has no dishes yet', 404);
+  const groups = categories
+    .filter((c) => c.section === section.id)
+    .map((c) => ({ ...c, items: items.filter((i) => i.category === c.id) }))
+    .filter((g) => g.items.length);
+  return { section, sections, groups };
+}
+
+export async function getItem(id) {
+  const { items } = await loadMenu();
+  const item = items.find((i) => i.id === id);
+  if (!item) throw apiError('This dish is no longer on the menu', 404);
+  return {
+    ...item,
+    pairings: items
+      .filter((i) => i.category === item.category && i.id !== id && i.available)
+      .slice(0, 4),
+  };
+}
+
+export const getFilterOptions = async () => filterOptions;
 
 /** Apply filter-sheet choices to a list of items. */
 export function applyFilters(list, f = {}) {
@@ -112,16 +207,23 @@ export const countFilters = (f = {}) =>
   (f.attributes?.length || 0) +
   (f.veg ? 1 : 0);
 
-export const searchMenu = (q, filters) =>
-  call(
-    () => {
-      const term = q.trim().toLowerCase();
-      const hits = term
-        ? items.filter((i) => `${i.name} ${i.short} ${i.category}`.toLowerCase().includes(term))
-        : [];
-      return applyFilters(hits, filters);
-    },
-    { url: `/venues/${venueId()}/menu/search`, params: { q } },
+export async function searchMenu(q, filters) {
+  const { items, categories } = await loadMenu();
+  const term = q.trim().toLowerCase();
+  if (!term) return [];
+  const catName = Object.fromEntries(categories.map((c) => [c.id, c.name]));
+  const hits = items.filter((i) =>
+    `${i.name} ${i.short} ${catName[i.category] || ''} ${i.attributes.join(' ')}`
+      .toLowerCase()
+      .includes(term),
   );
+  return applyFilters(hits, filters);
+}
 
-export const POPULAR_SEARCHES = ['Paneer', 'Biryani', 'Cold Coffee', 'Dessert', 'Momos'];
+/** Search suggestions: the restaurant's popular dishes. */
+export async function getPopularSearches() {
+  const { items } = await loadMenu();
+  return popularOf(items)
+    .map((i) => i.name)
+    .slice(0, 5);
+}

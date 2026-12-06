@@ -78,7 +78,8 @@ export const round2 = (n) => Math.round(n * 100) / 100;
 
 /* ------------------------------------------------------------------ money */
 
-export const GST_RATE = 0.05;
+// Bills have no tax on the backend, so the dummy features don't add any either.
+export const GST_RATE = 0;
 
 export function couponValue(code, subtotal) {
   if (code === 'WELCOME10') return Math.min(round2(subtotal * 0.1), 200);

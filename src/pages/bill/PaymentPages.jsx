@@ -196,7 +196,15 @@ export function PaymentPage() {
                 label={`Item total${intent.items ? ` · ${intent.items} items · ${intent.members} members` : ''}`}
                 value={money(intent.totals.subtotal)}
               />
-              <KeyValue label="GST (5%)" value={money(intent.totals.gst)} />
+              {intent.totals.coupon && (
+                <KeyValue
+                  label={`Coupon (${intent.totals.coupon.code})`}
+                  value={money(-intent.totals.coupon.amount)}
+                />
+              )}
+              {intent.totals.gst > 0 && (
+                <KeyValue label="GST (5%)" value={money(intent.totals.gst)} />
+              )}
               {intent.totals.card && (
                 <KeyValue
                   label="Quavio Card"

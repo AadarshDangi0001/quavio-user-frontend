@@ -37,7 +37,7 @@ export function OrderSteps({ step }) {
 /** C-05 / C-11 · Your order has been placed. */
 export default function OrderPlacedPage() {
   const { id } = useParams();
-  const { tab } = useApp();
+  const { tab, table } = useApp();
   const tick = useTicker(10000);
   const { data: order, error, reload } = useApi(() => getOrder(id), [id, tick]);
 
@@ -46,7 +46,14 @@ export default function OrderPlacedPage() {
   if (!order) return <Skeleton className="m-6 h-96" />;
 
   const inGroup = order.payMode === 'group' && tab;
-  const total = Math.round(order.subtotal * 1.05);
+  const total = order.total;
+  const progress = {
+    received: 'Waiting for the kitchen to accept',
+    preparing: 'Being prepared',
+    ready: 'Ready — on its way to you',
+    delivered: 'Served — enjoy!',
+    cancelled: 'Cancelled by the restaurant',
+  }[order.status];
 
   return (
     <div className="flex min-h-dvh flex-col bg-gradient-to-b from-mint-2 to-white to-40% px-5 pt-[max(40px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))]">
@@ -59,7 +66,7 @@ export default function OrderPlacedPage() {
         </h1>
         <p className="mt-2 text-16 text-ink-2">
           {inGroup ? `Added to ${tab.name} · ` : ''}Order #QV-{order.number}
-          {inGroup ? '' : ` · Table ${order.table}`}
+          {inGroup ? '' : ` · Table ${table}`}
         </p>
       </div>
 
@@ -70,11 +77,7 @@ export default function OrderPlacedPage() {
               <Clock size={20} aria-hidden />
             </span>
             <span>
-              <span className="block text-16 font-semibold text-ink-1">
-                {order.status === 'delivered'
-                  ? 'Served — enjoy!'
-                  : `Arriving in ${order.status === 'ready' ? '2–5' : '18–22'} min`}
-              </span>
+              <span className="block text-16 font-semibold text-ink-1">{progress}</span>
               <span className="text-12 text-ink-2">The kitchen has your order</span>
             </span>
           </div>
@@ -87,14 +90,15 @@ export default function OrderPlacedPage() {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-16 font-semibold text-ink-1">
-              {money(total)} · {pluralize(order.count, 'item')}
+              {money(total, { decimals: total % 1 !== 0 })} · {pluralize(order.count, 'item')}
+              {order.coupon ? ` · ${order.coupon.code} applied` : ''}
             </span>
             <span className="text-12 text-ink-2">
               {inGroup
                 ? `On the group bill · ${tab.hostName.split(' ')[0]} (host) settles`
                 : order.paid
-                  ? `Paid via ${order.paidVia} · bill saved in Bills`
-                  : 'Pay later · saved in Bills'}
+                  ? 'Paid · receipt saved in your history'
+                  : 'Pay from Bills once your food is served'}
             </span>
           </span>
           {inGroup || !order.paid ? (

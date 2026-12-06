@@ -47,10 +47,12 @@ function useReorder() {
       notify('Scan your table QR first, then reorder', { tone: 'error' });
       return navigate('/scan?next=/cart');
     }
-    const known = lines.filter((l) => l.itemId);
-    for (const l of known) await add({ id: l.itemId, name: l.name }, { qty: l.qty, silent: true });
-    notify(known.length ? 'Added to your cart' : 'These items aren’t on this menu');
-    if (known.length) navigate('/cart');
+    let added = 0;
+    for (const l of lines.filter((x) => x.itemId)) {
+      if (await add({ id: l.itemId, name: l.name }, { qty: l.qty, silent: true })) added += 1;
+    }
+    notify(added ? 'Added to your cart' : 'These items aren’t on this restaurant’s menu');
+    if (added) navigate('/cart');
   };
 }
 
@@ -322,7 +324,11 @@ export function HistoryPage() {
   const list = (data || []).filter(
     (h) =>
       filter === 'all' ||
-      (filter === 'month' ? now - new Date(h.at) < 31 * 864e5 : h.paidVia === filter),
+      (filter === 'month'
+        ? now - new Date(h.at) < 31 * 864e5
+        : filter === 'year'
+          ? now - new Date(h.at) < 366 * 864e5
+          : h.venue === filter),
   );
   return (
     <RequireAuth title="Your History">
@@ -380,8 +386,8 @@ export function HistoryPage() {
             {[
               ['all', 'All visits'],
               ['month', 'Last 30 days'],
-              ['UPI', 'Paid via UPI'],
-              ['Card', 'Paid by card'],
+              ['year', 'Last 12 months'],
+              ...[...new Set((data || []).map((h) => h.venue))].map((v) => [v, v]),
             ].map(([v, l]) => (
               <Chip
                 key={v}
@@ -427,7 +433,7 @@ export function ReceiptPage() {
           <div className="flex flex-col items-center gap-2 rounded-20 bg-mint p-6 text-center">
             <span className="text-32 font-bold text-brand">{m2(r.total)}</span>
             <span className="rounded-full bg-brand px-3 py-0.5 text-11 font-semibold text-white uppercase">
-              Paid via {r.paidVia}
+              {r.paidVia ? `Paid via ${r.paidVia}` : 'Paid'}
             </span>
             <span className="text-13 text-ink-2">
               {new Date(r.at).toLocaleDateString('en-GB', {
@@ -442,7 +448,7 @@ export function ReceiptPage() {
             <h2 className="t-overline text-brand">Order summary</h2>
             <ul className="mt-3 flex flex-col gap-2.5">
               {r.items.map((i) => (
-                <li key={i.name} className="flex justify-between text-15">
+                <li key={`${i.name}-${i.price}`} className="flex justify-between text-15">
                   <span>
                     {i.name} <span className="font-semibold text-brand">×{i.qty}</span>
                   </span>
@@ -469,7 +475,9 @@ export function ReceiptPage() {
                   className="text-13"
                 />
               )}
-              <KeyValue label="Taxes & Service Charge" value={m2(r.taxes)} className="text-13" />
+              {r.taxes > 0 && (
+                <KeyValue label="Taxes & Service Charge" value={m2(r.taxes)} className="text-13" />
+              )}
               <KeyValue
                 label="Grand Total"
                 value={m2(r.total)}

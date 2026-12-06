@@ -1,21 +1,79 @@
-import { Keyboard, ScanLine, X, Zap } from 'lucide-react';
+import { Keyboard, LoaderCircle, QrCode, ScanLine, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import scanBg from '@/assets/images/onboarding/scan-bg.webp';
-import { Button, Sheet, TextField } from '@/components/ui';
+import { Button, ErrorState, Sheet, TextField } from '@/components/ui';
 import { useApp } from '@/context/appContext';
 import { scanTable } from '@/services/venue';
 import { notify } from '@/utils/notify';
 
+/** Starts the table session and opens the menu. Shared by the scanner and /t/:tableId. */
+function useStartSession() {
+  const { refreshDine, refreshCart, refreshTab } = useApp();
+  return async (payload) => {
+    const { venue, session } = await scanTable(payload);
+    await Promise.all([refreshDine(), refreshCart(), refreshTab()]);
+    notify(`Welcome to ${venue.name} · Table ${session.table}`);
+    return { venue, session };
+  };
+}
+
+/**
+ * /t/:tableId — what a table's QR code opens (printed by the restaurant dashboard).
+ * Starts the session at that table and goes straight to the menu; no sign-in needed to browse.
+ */
+export function TableEntryPage() {
+  const { tableId } = useParams();
+  const navigate = useNavigate();
+  const startSession = useStartSession();
+  const [error, setError] = useState(null);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    startSession(tableId)
+      .then(() => navigate('/menu', { replace: true }))
+      .catch(setError);
+    // runs once per QR open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tableId]);
+
+  if (error)
+    return (
+      <ErrorState
+        className="min-h-dvh justify-center px-6"
+        error={
+          error.status === 404
+            ? Object.assign(
+                new Error('This table QR isn’t valid any more. Ask the staff for help.'),
+                {
+                  status: 404,
+                },
+              )
+            : error
+        }
+        onRetry={() => navigate('/scan', { replace: true })}
+      />
+    );
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 text-ink-2">
+      <LoaderCircle size={28} className="animate-spin text-brand" aria-hidden />
+      <p className="text-15">Opening your table…</p>
+    </div>
+  );
+}
+
 /**
  * 01 · QR scanner. Uses the camera + BarcodeDetector when the browser has them;
- * otherwise (desktop, iOS Safari) "Simulate scan" or "Enter table code" starts the session.
+ * otherwise "Enter table number" works once you've scanned at this restaurant before.
  */
 export default function ScanPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { refreshDine, refreshCart, refreshTab } = useApp();
+  const { venue } = useApp();
+  const startSession = useStartSession();
   const video = useRef(null);
   const [camera, setCamera] = useState('starting');
   const [manual, setManual] = useState(false);
@@ -29,9 +87,7 @@ export default function ScanPage() {
     done.current = true;
     setBusy(true);
     try {
-      const { venue, session } = await scanTable(payload);
-      await Promise.all([refreshDine(), refreshCart(), refreshTab()]);
-      notify(`Welcome to ${venue.name} · Table ${session.table}`);
+      await startSession(payload);
       navigate(params.get('next') || '/menu', { replace: true });
     } catch (err) {
       done.current = false;
@@ -80,16 +136,14 @@ export default function ScanPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Table number at the restaurant you're already at (a QR can't tell us the restaurant here). */
   const submitManual = (e) => {
     e.preventDefault();
-    const t = code
-      .trim()
-      .toUpperCase()
-      .replace(/^T?-?/, 'T-')
-      .replace(/^T-(\d)$/, 'T-0$1');
-    if (!/^T-\d{2}$/.test(t))
-      return setError('Enter the table number printed under the QR, e.g. 04');
-    start(`quavio://skygarden/${t}`);
+    const number = String(Number(code.trim().replace(/^T-?/i, '')));
+    const table = venue?.tableList?.find((t) => t.label === number);
+    if (!venue) return setError('Scan the QR on your table to start');
+    if (!table) return setError(`Table ${code} isn’t a table at ${venue.name}`);
+    start(table.id);
   };
 
   return (
@@ -148,25 +202,29 @@ export default function ScanPage() {
       </div>
 
       <div className="relative flex flex-col gap-3 px-6 pb-[max(24px,env(safe-area-inset-bottom))]">
-        <Button block variant="white" icon={Zap} onClick={() => start()} loading={busy}>
-          Simulate scan · Skygarden T-04
-        </Button>
-        <Button
-          block
-          variant="link"
-          icon={Keyboard}
-          className="text-white"
-          onClick={() => setManual(true)}
-        >
-          Enter table code instead
-        </Button>
+        {busy && (
+          <p className="flex items-center justify-center gap-2 text-15 text-white/90">
+            <QrCode size={18} /> Opening your table…
+          </p>
+        )}
+        {venue && (
+          <Button
+            block
+            variant="link"
+            icon={Keyboard}
+            className="text-white"
+            onClick={() => setManual(true)}
+          >
+            Enter table number at {venue.name}
+          </Button>
+        )}
       </div>
 
       <Sheet
         open={manual}
         onClose={() => setManual(false)}
-        title="Enter table code"
-        subtitle="It’s printed under the QR code on your table."
+        title="Enter table number"
+        subtitle={`Moved tables at ${venue?.name || 'this restaurant'}? Type the number on your new table.`}
         footer={
           <Button block icon={ScanLine} type="submit" form="manual-table" loading={busy}>
             Start ordering
@@ -176,13 +234,12 @@ export default function ScanPage() {
         <form id="manual-table" onSubmit={submitManual}>
           <TextField
             label="Table number"
-            placeholder="e.g. 04"
+            placeholder="e.g. 4"
             inputMode="numeric"
             value={code}
-            onChange={(e) => setCode(e.target.value.slice(0, 5))}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
             error={manual ? error : ''}
             autoFocus
-            prefix="T-"
           />
         </form>
       </Sheet>

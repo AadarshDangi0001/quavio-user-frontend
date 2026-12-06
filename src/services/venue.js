@@ -1,94 +1,173 @@
-import { venues } from '@/mocks/data/seed';
-import { db, save } from '@/mocks/db';
+import { http } from '@/api/client';
 
-import { apiError, call, nextId } from './request';
+import { toVenue } from './mappers';
+import { clearMenuCache } from './menu';
+import { visitOrders } from './orders';
+import { apiError } from './request';
+import { readDine, registerVenue, tableLabel, writeDine } from './session';
+
+const OBJECT_ID = /^[a-f\d]{24}$/i;
+
+/** A table QR opens "<guest app>/t/<tableId>"; accept that URL, a bare id, or "quavio://…/<id>". */
+export function tableIdFromQr(payload) {
+  const text = String(payload || '').trim();
+  if (OBJECT_ID.test(text)) return text;
+  const match = text.match(/\/t\/([a-f\d]{24})(?:[/?#]|$)/i) || text.match(/([a-f\d]{24})\s*$/i);
+  return match ? match[1] : null;
+}
+
+let venueCache = null; // { restaurantId, at, promise }
+
+async function fetchVenue(restaurantId) {
+  const [restaurant, list] = await Promise.all([
+    http.get(`/public/restaurants/${restaurantId}`),
+    http.get('/public/tables', { restaurantId }).catch(() => ({ tables: [] })),
+  ]);
+  const venue = toVenue(restaurant, list?.tables || []);
+  registerVenue(venue);
+  return venue;
+}
+
+/** The restaurant you're seated at (or `id`), with its tables. Cached for a minute. */
+export function getVenue(id) {
+  const restaurantId = id || readDine()?.restaurantId;
+  if (!restaurantId) return Promise.reject(apiError('Scan the QR on your table first'));
+  const fresh = venueCache?.restaurantId === restaurantId && Date.now() - venueCache.at < 60000;
+  if (!fresh) {
+    const promise = fetchVenue(restaurantId).catch((err) => {
+      if (venueCache?.promise === promise) venueCache = null;
+      throw err;
+    });
+    venueCache = { restaurantId, at: Date.now(), promise };
+  }
+  return venueCache.promise;
+}
 
 /**
- * Scanning a table QR starts a dine-in session.
- * QR payloads look like "quavio://skygarden/T-04"; in mock mode any code (or none) opens Skygarden.
+ * Opening a table QR starts a dine-in session at that table. No login needed: the guest can
+ * browse the menu straight away and signs in when they order.
  */
-export const scanTable = (payload = 'quavio://skygarden/T-04') =>
-  call(
-    () => {
-      const [, venueId = 'skygarden', table = 'T-04'] =
-        String(payload).match(/quavio:\/\/([\w-]+)\/([\w-]+)/) || [];
-      const venue = venues[venueId];
-      if (!venue) throw apiError('This QR isn’t a Quavio table code');
-      if (!db.dine || db.dine.venueId !== venueId) {
-        db.dine = { id: nextId('dine'), venueId, table, startedAt: new Date().toISOString() };
-        db.bill = { addedTables: [], method: 'counter', settledAt: null };
-      } else db.dine.table = table;
-      save();
-      return { session: db.dine, venue };
-    },
-    { method: 'post', url: '/dine/sessions', data: { payload } },
-  );
-
-export const getDineSession = () =>
-  call(() => (db.dine ? { session: db.dine, venue: venues[db.dine.venueId] } : null), {
-    url: '/dine/sessions/current',
+export async function scanTable(payload) {
+  const tableId = tableIdFromQr(payload);
+  if (!tableId) throw apiError('This QR isn’t a Quavio table code');
+  const table = await http.get(`/public/tables/${tableId}`);
+  const restaurantId = String(table.restaurantId);
+  const prev = readDine();
+  const sameVisit = prev?.restaurantId === restaurantId;
+  const session = writeDine({
+    id: sameVisit ? prev.id : `dine_${Date.now()}`,
+    restaurantId,
+    tableId: String(table.tableId),
+    tableNumber: table.tableNumber,
+    table: tableLabel(table.tableNumber),
+    section: table.section,
+    startedAt: sameVisit ? prev.startedAt : new Date().toISOString(),
   });
+  if (!sameVisit) clearMenuCache();
+  venueCache = null;
+  const venue = await getVenue(restaurantId);
+  return { session, venue };
+}
 
-export const changeTable = (table) =>
-  call(
-    () => {
-      if (!db.dine) throw apiError('Scan your table QR first');
-      const venue = venues[db.dine.venueId];
-      if (!venue.tables.includes(table)) throw apiError(`${table} isn’t a table at ${venue.name}`);
-      db.dine.table = table;
-      if (db.groupTab && db.groupTab.status === 'open') db.groupTab.table = table;
-      save();
-      return db.dine;
-    },
-    { method: 'patch', url: '/dine/sessions/current', data: { table } },
+/** { session, venue } for the table you're at, or null. */
+export async function getDineSession() {
+  const session = readDine();
+  if (!session) return null;
+  try {
+    return { session, venue: await getVenue(session.restaurantId) };
+  } catch (err) {
+    // The table's restaurant is gone or inactive: forget the session.
+    if (err.status === 404 || err.status === 403) {
+      writeDine(null);
+      return null;
+    }
+    throw err;
+  }
+}
+
+/** Moved tables? Point new orders at another table of the same restaurant. */
+export async function changeTable(label) {
+  const session = readDine();
+  if (!session) throw apiError('Scan your table QR first');
+  const active = (await visitOrders()).some(
+    (o) => String(o.tableId) === session.tableId && !['completed', 'cancelled'].includes(o.status),
   );
+  if (active)
+    throw apiError('You have an order in progress at this table. Ask the staff to move it.');
+  const venue = await getVenue(session.restaurantId);
+  const table = venue.tableList.find((t) => t.label === label);
+  if (!table) throw apiError(`Table ${label} isn’t a table at ${venue.name}`);
+  if (table.status === 'out_of_service') throw apiError(`Table ${label} is out of service`);
+  return writeDine({
+    ...session,
+    tableId: table.id,
+    tableNumber: table.number,
+    table: table.label,
+    section: table.section,
+  });
+}
 
-export const endDineSession = () =>
-  call(
-    () => {
-      db.dine = null;
-      db.cart = { lines: [], coupon: null, cardId: null };
-      save();
-      return { ok: true };
-    },
-    { method: 'delete', url: '/dine/sessions/current' },
-  );
+export async function endDineSession() {
+  writeDine(null);
+  clearMenuCache();
+  venueCache = null;
+  return { ok: true };
+}
 
-export const getVenue = (id) =>
-  call(
-    () => {
-      const v = venues[id || db.dine?.venueId || 'skygarden'];
-      if (!v) throw apiError('Venue not found', 404);
-      return v;
-    },
-    { url: `/venues/${id}` },
-  );
-
+/** Service request types. `id` is what the UI uses, `type` is the backend's value. */
 export const SERVICE_TYPES = [
-  { id: 'waiter', title: 'Call Waiter', hint: 'A staff member will come to your table' },
-  { id: 'water', title: 'Water Refill', hint: 'We’ll bring water to your table' },
-  { id: 'cutlery', title: 'Extra Cutlery', hint: 'Spoons, forks, or chopsticks' },
-  { id: 'napkins', title: 'Napkins', hint: 'We’ll bring napkins right away' },
-  { id: 'clean', title: 'Clean Table', hint: 'Request a quick table cleanup' },
-  { id: 'other', title: 'Other Request', hint: 'Type a custom request' },
+  {
+    id: 'waiter',
+    type: 'call_waiter',
+    title: 'Call Waiter',
+    hint: 'A staff member will come to your table',
+  },
+  {
+    id: 'water',
+    type: 'water_refill',
+    title: 'Water Refill',
+    hint: 'We’ll bring water to your table',
+  },
+  {
+    id: 'cutlery',
+    type: 'extra_cutlery',
+    title: 'Extra Cutlery',
+    hint: 'Spoons, forks, or chopsticks',
+  },
+  { id: 'napkins', type: 'napkins', title: 'Napkins', hint: 'We’ll bring napkins right away' },
+  { id: 'clean', type: 'clean_table', title: 'Clean Table', hint: 'Request a quick table cleanup' },
+  { id: 'other', type: 'other', title: 'Other Request', hint: 'Type a custom request' },
 ];
 
-export const requestService = ({ type, note }) =>
-  call(
-    () => {
-      if (!db.dine) throw apiError('Scan your table QR first');
-      if (type === 'other' && !note?.trim()) throw apiError('Tell us what you need');
-      const req = {
-        id: nextId('req'),
-        type,
-        note: note?.trim() || '',
-        table: db.dine.table,
-        at: new Date().toISOString(),
-        status: 'sent',
-      };
-      db.serviceRequests.unshift(req);
-      save();
-      return req;
-    },
-    { method: 'post', url: '/dine/service-requests', data: { type, note } },
-  );
+/** The service shortcuts this restaurant shows (all of them if it hasn't chosen). */
+export async function getServiceTypes() {
+  const session = readDine();
+  if (!session) return SERVICE_TYPES;
+  const { displayedServiceRequests: shown } = await http.get('/public/service-requests/displayed', {
+    restaurantId: session.restaurantId,
+  });
+  if (!Array.isArray(shown) || !shown.length) return SERVICE_TYPES;
+  return SERVICE_TYPES.filter((s) => s.id === 'other' || shown.includes(s.type));
+}
+
+/** Call waiter, water, … for your table. Needs sign-in. */
+export async function requestService({ type, note }) {
+  const session = readDine();
+  if (!session) throw apiError('Scan your table QR first');
+  const kind = SERVICE_TYPES.find((s) => s.id === type || s.type === type);
+  if (!kind) throw apiError('Choose what you need');
+  if (kind.id === 'other' && !note?.trim()) throw apiError('Tell us what you need');
+  await http.post('/public/service-requests', {
+    tableId: session.tableId,
+    type: kind.type,
+    ...(note?.trim() ? { message: note.trim().slice(0, 300) } : {}),
+  });
+  return {
+    id: `req_${Date.now()}`,
+    type: kind.id,
+    note: note?.trim() || '',
+    table: session.table,
+    at: new Date().toISOString(),
+    status: 'sent',
+  };
+}

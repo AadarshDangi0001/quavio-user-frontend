@@ -1,31 +1,24 @@
-import api from '@/api/client';
 import { env } from '@/config/env';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const clone = (v) => (v === undefined ? v : structuredClone(v));
 
 /**
- * Every service function goes through `call`.
+ * Runs a dummy-data handler against the in-memory DB in src/mocks.
  *
- *   call(() => mockResult, { method: 'get', url: '/orders/live' })
- *
- * With mocks on (default) the first argument runs against the in-memory DB in src/mocks.
- * With VITE_USE_MOCKS=false the second argument is sent to the backend through axios,
- * so connecting the real API means checking the URL/payload in each service — the pages don't change.
+ * Only the features that have no backend yet use this (Group Tab, Quavio Cards, addresses,
+ * saved payment methods, favourites/usuals, notifications). Everything else calls the real
+ * API through `http` in '@/api/client'. The second argument is the API call it will become.
  */
-export async function call(mock, http) {
-  if (env.useMocks || !http) {
-    await wait(env.mockLatency);
-    const result = await mock();
-    return clone(result);
-  }
-  const { method = 'get', url, data, params } = http;
-  return api.request({ method, url, data, params });
+export async function call(mock) {
+  await wait(env.mockLatency);
+  const result = await mock();
+  return clone(result);
 }
 
-/** Throw like the API would (used by mocks for validation errors). */
-export function apiError(message, status = 400) {
-  return Object.assign(new Error(message), { status });
+/** Throw like the API would (used by mocks and client-side validation). */
+export function apiError(message, status = 400, code) {
+  return Object.assign(new Error(message), { status, code });
 }
 
 let seq = 1000;

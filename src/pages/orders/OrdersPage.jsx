@@ -22,9 +22,10 @@ const STATUS = {
   received: { label: 'Received', tone: 'grey' },
   preparing: { label: 'Preparing', tone: 'amber' },
   ready: { label: 'Ready', tone: 'green' },
-  delivered: { label: 'Delivered ✓', tone: 'green' },
+  delivered: { label: 'Served ✓', tone: 'green' },
+  cancelled: { label: 'Cancelled', tone: 'red' },
 };
-const STEPS = ['Received', 'Preparing', 'Ready', 'Delivered'];
+const STEPS = ['Received', 'Preparing', 'Ready', 'Served'];
 const ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
 
 function Tracker({ order }) {
@@ -98,9 +99,11 @@ function Orders() {
       </EmptyState>
     );
 
-  const active = [...orders].reverse().find((o) => o.status !== 'delivered') || orders.at(-1);
-  const subtotal = orders.reduce((a, o) => a + o.subtotal, 0);
-  const cgst = Math.round(subtotal * 2.5) / 100;
+  const live = orders.filter((o) => !o.cancelled);
+  const active =
+    [...live].reverse().find((o) => o.status !== 'delivered') || live.at(-1) || orders.at(-1);
+  const subtotal = live.reduce((a, o) => a + o.subtotal, 0);
+  const discount = live.reduce((a, o) => a + (o.coupon?.amount || 0), 0);
   return (
     <div className="flex flex-col gap-4 px-4">
       <Tracker order={active} />
@@ -139,12 +142,13 @@ function Orders() {
       ))}
       <div className="flex flex-col gap-2 px-1 pt-2">
         <KeyValue label="Subtotal" value={money(subtotal, { decimals: true })} />
-        <KeyValue label="CGST (2.5%)" value={money(cgst, { decimals: true })} />
-        <KeyValue label="SGST (2.5%)" value={money(cgst, { decimals: true })} />
+        {discount > 0 && (
+          <KeyValue label="Coupon" value={money(-discount, { decimals: true })} tone="green" />
+        )}
         <Divider className="my-1" />
         <KeyValue
           label="Total Amount"
-          value={money(subtotal + cgst * 2, { decimals: true })}
+          value={money(subtotal - discount, { decimals: true })}
           strong
           className="text-18"
         />

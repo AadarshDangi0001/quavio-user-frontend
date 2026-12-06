@@ -1,4 +1,3 @@
-import { TOKEN_KEY } from '@/api/client';
 import { db, resetDb, save } from '@/mocks/db';
 
 import { addToCart, placeOrder } from './cart';
@@ -7,14 +6,14 @@ import { scanTable } from './venue';
 
 /**
  * Shortcuts for the /screens index so every state in the design can be reached in one tap.
- * Mock-only — none of this talks to the real API.
+ * Mock-only: written for the old dummy-data app. Sign-in, the table, the menu, cart, orders
+ * and bills are real API calls now, so most of these scenarios no longer apply.
  */
 const signIn = () => {
   db.auth.token = 'mock.demo';
   db.auth.guest = false;
   db.auth.onboarded = true;
   save();
-  localStorage.setItem(TOKEN_KEY, db.auth.token);
 };
 
 export const SCENARIOS = {

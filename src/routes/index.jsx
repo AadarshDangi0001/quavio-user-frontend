@@ -43,6 +43,11 @@ export const router = createBrowserRouter([
           { path: '/onboarding/diet', element: page(onboarding, 'DietPage') },
           { path: '/onboarding/done', element: page(onboarding, 'SignupCompletePage') },
           { path: '/scan', element: page(() => import('@/pages/onboarding/ScanPage')) },
+          // What a table's QR code opens: http(s)://<guest app>/t/<tableId>
+          {
+            path: '/t/:tableId',
+            element: page(() => import('@/pages/onboarding/ScanPage'), 'TableEntryPage'),
+          },
           {
             path: '/legal/:doc',
             element: page(() => import('@/pages/misc/MiscPages'), 'LegalPage'),

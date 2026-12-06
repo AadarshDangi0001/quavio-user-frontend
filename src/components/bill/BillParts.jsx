@@ -162,8 +162,12 @@ export function BillSummary({ totals, rows = [], title = 'Bill Summary', classNa
         {totals.card && (
           <KeyValue label="Quavio Card" value={m2(-totals.card.amount)} tone="green" />
         )}
-        <KeyValue label="CGST (2.5%)" value={m2(totals.cgst)} />
-        <KeyValue label="SGST (2.5%)" value={m2(totals.sgst)} />
+        {totals.gst > 0 && (
+          <>
+            <KeyValue label="CGST (2.5%)" value={m2(totals.cgst)} />
+            <KeyValue label="SGST (2.5%)" value={m2(totals.sgst)} />
+          </>
+        )}
         <Divider />
         <div className="flex items-baseline justify-between text-20 font-semibold text-brand">
           <span>Grand Total</span>

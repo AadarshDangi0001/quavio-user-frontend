@@ -2,9 +2,10 @@ import { Clock } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
-import { AppleMark, GoogleMark } from '@/components/brand/Logo';
+import GoogleButton from '@/components/auth/GoogleButton';
 import { BackButton } from '@/components/layout/Page';
 import { Button, CodeInput, TextField } from '@/components/ui';
+import { env } from '@/config/env';
 import { useApp } from '@/context/appContext';
 import { mmss, useCountdown } from '@/hooks/useCountdown';
 import { continueAsGuest, sendOtp, socialSignIn, verifyOtp } from '@/services/auth';
@@ -39,35 +40,51 @@ function useAfterAuth() {
   };
 }
 
-/** 03 · Login — mobile number, Google / Apple, or continue as guest. */
+/**
+ * 03 · Login — one screen for everyone: mobile number → OTP. A number with no account yet
+ * is asked for a name first and registered. Google when configured; or browse as a guest.
+ */
 export function LoginPage() {
   const navigate = useNavigate();
   const { search } = useLocation();
+  const [params] = useSearchParams();
   const { refreshSession } = useApp();
   const after = useAfterAuth();
   const [phone, setPhone] = useState('');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [step, setStep] = useState('phone');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(null);
   const valid = phone.replace(/\D/g, '').length === 10;
+  const next = params.get('next');
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy('otp');
     setError('');
     try {
-      await sendOtp(phone);
-      navigate(`/login/verify${search}`, { state: { phone } });
+      if (step === 'name') {
+        await sendOtp(phone, { fullName: name, email });
+        navigate(`/login/verify${search}`, {
+          state: { phone, purpose: 'registration', fullName: name.trim(), email: email.trim() },
+        });
+      } else {
+        await sendOtp(phone);
+        navigate(`/login/verify${search}`, { state: { phone, purpose: 'login' } });
+      }
     } catch (err) {
-      setError(err.message);
+      if (err.code === 'needs_name') setStep('name');
+      else setError(err.message);
     } finally {
       setBusy(null);
     }
   };
 
-  const social = async (provider) => {
-    setBusy(provider);
+  const google = async (idToken) => {
+    setBusy('google');
     try {
-      const res = await socialSignIn(provider);
+      const res = await socialSignIn('google', idToken);
       await after(res.isNew);
     } catch (err) {
       notify(err.message, { tone: 'error' });
@@ -79,61 +96,91 @@ export function LoginPage() {
     setBusy('guest');
     await continueAsGuest();
     await refreshSession();
-    navigate('/permissions/location?guest=1', { replace: true });
+    if (next) navigate(next, { replace: true });
+    else navigate('/permissions/location?guest=1', { replace: true });
   };
 
   return (
     <AuthFrame>
       <form onSubmit={submit} className="flex flex-1 flex-col">
-        <h1 className="text-32 leading-[42px] text-ink-1">Enter your mobile number</h1>
-        <p className="mt-3 text-16 text-ink-2">We’ll send you a verification code</p>
-        <TextField
-          className="mt-8"
-          aria-label="Mobile number"
-          prefix="+91"
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel-national"
-          placeholder="Phone number"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 11))}
-          error={error}
-          autoFocus
-        />
+        {step === 'name' ? (
+          <>
+            <h1 className="text-32 leading-[42px] text-ink-1">Welcome to Quavio</h1>
+            <p className="mt-3 text-16 text-ink-2">
+              No account for {formatPhone(phone)} yet. Tell us your name to create one.
+            </p>
+            <TextField
+              className="mt-8"
+              label="Full name"
+              autoComplete="name"
+              placeholder="e.g. Priya Sharma"
+              value={name}
+              onChange={(e) => setName(e.target.value.slice(0, 60))}
+              error={error}
+              autoFocus
+            />
+            <TextField
+              className="mt-4"
+              label="Email (optional)"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value.trim())}
+            />
+            <button
+              type="button"
+              onClick={() => (setStep('phone'), setError(''))}
+              className="mt-4 self-start text-14 font-medium text-brand"
+            >
+              Use a different number
+            </button>
+          </>
+        ) : (
+          <>
+            <h1 className="text-32 leading-[42px] text-ink-1">Enter your mobile number</h1>
+            <p className="mt-3 text-16 text-ink-2">We’ll send you a verification code</p>
+            <TextField
+              className="mt-8"
+              aria-label="Mobile number"
+              prefix="+91"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder="Phone number"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 11))}
+              error={error}
+              autoFocus
+            />
+          </>
+        )}
         <div className="mt-auto flex flex-col gap-5 pt-10">
-          <Button type="submit" block disabled={!valid} loading={busy === 'otp'}>
-            Send OTP
+          <Button
+            type="submit"
+            block
+            disabled={step === 'name' ? name.trim().length < 2 : !valid}
+            loading={busy === 'otp'}
+          >
+            {step === 'name' ? 'Create account & send OTP' : 'Send OTP'}
           </Button>
-          <div className="flex items-center gap-3 text-13 text-ink-2">
-            <span className="h-px flex-1 bg-line" />
-            or continue with
-            <span className="h-px flex-1 bg-line" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Button
-              variant="outline"
-              onClick={() => social('google')}
-              loading={busy === 'google'}
-              className="text-ink-1"
-            >
-              <GoogleMark size={16} /> Google
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => social('apple')}
-              loading={busy === 'apple'}
-              className="text-ink-1"
-            >
-              <AppleMark size={18} /> Apple
-            </Button>
-          </div>
+          {step === 'phone' && env.googleClientId && (
+            <>
+              <div className="flex items-center gap-3 text-13 text-ink-2">
+                <span className="h-px flex-1 bg-line" />
+                or continue with
+                <span className="h-px flex-1 bg-line" />
+              </div>
+              <GoogleButton onCredential={google} />
+            </>
+          )}
           <button
             type="button"
             onClick={guest}
             disabled={Boolean(busy)}
             className="h-10 text-16 font-medium text-brand"
           >
-            Continue as Guest
+            {next ? 'Not now' : 'Browse without signing in'}
           </button>
           <p className="text-center text-12 text-ink-2">
             By continuing, you agree to Quavio’s{' '}
@@ -151,12 +198,13 @@ export function LoginPage() {
   );
 }
 
-/** 04 · OTP — six boxes, 30s resend timer. Any code works in mock mode (000000 shows the error). */
+/** 04 · OTP — six boxes, 30s resend timer. The code is valid for 30 seconds. */
 export function OtpPage() {
   const { state } = useLocation();
   const navigate = useNavigate();
   const after = useAfterAuth();
   const phone = state?.phone || '';
+  const purpose = state?.purpose || 'login';
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -179,7 +227,7 @@ export function OtpPage() {
     setBusy(true);
     setError('');
     try {
-      const res = await verifyOtp(phone, value);
+      const res = await verifyOtp(phone, value, purpose);
       await after(res.isNew);
     } catch (err) {
       setError(err.message);
@@ -188,10 +236,18 @@ export function OtpPage() {
   };
 
   const resend = async () => {
-    await sendOtp(phone);
-    setResendAt(Date.now() + 30000);
-    setCode('');
-    notify(`New code sent to ${formatPhone(phone)}`);
+    try {
+      await sendOtp(
+        phone,
+        purpose === 'registration' ? { fullName: state.fullName, email: state.email } : {},
+      );
+      setResendAt(Date.now() + 30000);
+      setCode('');
+      setError('');
+      notify(`New code sent to ${formatPhone(phone)}`);
+    } catch (err) {
+      setError(err.message);
+    }
   };
 
   return (

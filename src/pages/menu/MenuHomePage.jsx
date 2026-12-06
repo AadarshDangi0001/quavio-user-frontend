@@ -94,21 +94,25 @@ export function VenueBanner({ venue, onWifi, compact }) {
             <CircleDot size={10} className={venue.openNow ? 'text-[#7ee08a]' : 'text-danger'} />{' '}
             {venue.openNow ? 'Open' : 'Closed'}
           </span>
-          <a
-            href={`https://maps.google.com/?q=${encodeURIComponent(venue.address)}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-6 items-center gap-1 rounded-full bg-white/20 px-2 text-11 backdrop-blur hover:bg-white/30"
-          >
-            <MapPin size={11} /> Directions
-          </a>
-          <button
-            type="button"
-            onClick={onWifi}
-            className="inline-flex h-6 items-center gap-1 rounded-full bg-white/20 px-2 text-11 backdrop-blur hover:bg-white/30"
-          >
-            <Wifi size={11} /> Wifi
-          </button>
+          {venue.address && (
+            <a
+              href={`https://maps.google.com/?q=${encodeURIComponent(venue.address)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-6 items-center gap-1 rounded-full bg-white/20 px-2 text-11 backdrop-blur hover:bg-white/30"
+            >
+              <MapPin size={11} /> Directions
+            </a>
+          )}
+          {venue.wifi && (
+            <button
+              type="button"
+              onClick={onWifi}
+              className="inline-flex h-6 items-center gap-1 rounded-full bg-white/20 px-2 text-11 backdrop-blur hover:bg-white/30"
+            >
+              <Wifi size={11} /> Wifi
+            </button>
+          )}
           {venue.tags.map((t) => (
             <span
               key={t}
@@ -119,11 +123,19 @@ export function VenueBanner({ venue, onWifi, compact }) {
           ))}
         </div>
         <p className="truncate text-12 text-white/90">
-          {venue.tagline.slice(0, 48)}…
+          {venue.tagline
+            ? `${venue.tagline.slice(0, 48)}${venue.tagline.length > 48 ? '…' : ''} `
+            : ''}
           <Link to="/venue" className="ml-0.5 text-[#9cc7ff] underline">
-            more
+            {venue.tagline ? 'more' : 'About this place'}
           </Link>
         </p>
+        {venue.orderingPaused && (
+          <p className="text-12 font-semibold text-[#ffd27a]">
+            Not taking new orders right now
+            {venue.ordering?.reason ? ` · ${venue.ordering.reason}` : ''}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -135,7 +147,7 @@ function MenuHome() {
   const { tab } = useApp();
   const { data, error, reload } = useApi(() => getMenuHome(), []);
   const { add } = useCartActions();
-  const { cart } = useApp();
+  const { cart, venue } = useApp();
   const [sheet, setSheet] = useState(null);
   const [customise, setCustomise] = useState(null);
   const [alertHidden, setAlertHidden] = useState(false);
@@ -190,7 +202,7 @@ function MenuHome() {
         </div>
       ) : (
         <div className="flex flex-col gap-7 px-4">
-          <VenueBanner venue={data.venue} onWifi={() => setSheet('wifi')} />
+          {venue && <VenueBanner venue={venue} onWifi={() => setSheet('wifi')} />}
           <div className="-mt-3 grid grid-cols-2 gap-3">
             <Button icon={Users} onClick={groupTab}>
               Group Tab
@@ -201,27 +213,31 @@ function MenuHome() {
           </div>
           {tab && tab.status !== 'settled' && <GroupTabBar tab={tab} className="-mt-4" />}
 
-          <section className="flex flex-col gap-3">
-            <SectionTitle title="Your Usual's" action="View History" to="/profile/history" />
-            <Rail>
-              {data.usuals.map((i) => (
-                <DishTile key={i.id} item={i} onAdd={quickAdd} />
-              ))}
-            </Rail>
-          </section>
+          {data.popular.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <SectionTitle title="Popular Here" action="Search" to="/menu/search" />
+              <Rail>
+                {data.popular.map((i) => (
+                  <DishTile key={i.id} item={i} onAdd={quickAdd} />
+                ))}
+              </Rail>
+            </section>
+          )}
 
-          <section className="flex flex-col gap-3">
-            <SectionTitle
-              title="Start With a Drink"
-              action="View Bar Menu"
-              to="/menu/section/cocktails"
-            />
-            <Rail>
-              {data.drinks.map((i) => (
-                <DishTile key={i.id} item={i} variant="drink" onAdd={quickAdd} />
-              ))}
-            </Rail>
-          </section>
+          {data.drinkSection && data.drinks.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <SectionTitle
+                title="Start With a Drink"
+                action={`View ${data.drinkSection.name}`}
+                to={`/menu/section/${data.drinkSection.id}`}
+              />
+              <Rail>
+                {data.drinks.map((i) => (
+                  <DishTile key={i.id} item={i} variant="drink" onAdd={quickAdd} />
+                ))}
+              </Rail>
+            </section>
+          )}
 
           <section className="flex flex-col gap-3">
             <SectionTitle title="Browse menu" action="All categories" to="/menu/categories" />
@@ -245,11 +261,13 @@ function MenuHome() {
       <StartGroupSheet open={sheet === 'group'} onClose={() => setSheet(null)} />
       <RequestServiceSheet open={sheet === 'service'} onClose={() => setSheet(null)} />
       <TableSheet open={sheet === 'table'} onClose={() => setSheet(null)} />
-      <WifiSheet open={sheet === 'wifi'} onClose={() => setSheet(null)} venue={data?.venue} />
+      <WifiSheet open={sheet === 'wifi'} onClose={() => setSheet(null)} venue={venue} />
       <FilterSheet
         open={sheet === 'filter'}
         onClose={() => setSheet(null)}
-        onApply={(f) => navigate('/menu/section/food', { state: { filters: f } })}
+        onApply={(f) =>
+          navigate(`/menu/section/${data?.sections[0]?.id || 'all'}`, { state: { filters: f } })
+        }
       />
       {customise && (
         <CustomiseSheet

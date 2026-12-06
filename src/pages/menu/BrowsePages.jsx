@@ -36,8 +36,8 @@ import {
   getCategories,
   getCategory,
   getItem,
+  getPopularSearches,
   getSection,
-  POPULAR_SEARCHES,
   searchMenu,
 } from '@/services/menu';
 import { cn } from '@/utils/cx';
@@ -393,6 +393,7 @@ export function SearchPage() {
   const [filters, setFilters] = useState({});
   const [filterOpen, setFilterOpen] = useState(false);
   const { data: results } = useApi(() => searchMenu(q, filters), [q, filters]);
+  const { data: popular } = useApi(() => getPopularSearches(), []);
   const { quickAdd, sheet, setQty, plainLine, qtyOf } = useQuickAdd();
   const { cart } = useApp();
   return (
@@ -412,19 +413,21 @@ export function SearchPage() {
         </header>
         <div className="flex flex-col gap-3 px-4">
           {!q.trim() ? (
-            <section className="flex flex-col gap-3 pt-2">
-              <h2 className="t-overline text-ink-3">Popular searches</h2>
-              <div className="flex flex-wrap gap-2">
-                {POPULAR_SEARCHES.map((s) => (
-                  <Chip key={s} onClick={() => setQ(s)}>
-                    {s}
-                  </Chip>
-                ))}
-              </div>
-            </section>
+            popular?.length > 0 && (
+              <section className="flex flex-col gap-3 pt-2">
+                <h2 className="t-overline text-ink-3">Popular searches</h2>
+                <div className="flex flex-wrap gap-2">
+                  {popular.map((s) => (
+                    <Chip key={s} onClick={() => setQ(s)}>
+                      {s}
+                    </Chip>
+                  ))}
+                </div>
+              </section>
+            )
           ) : results && results.length === 0 ? (
             <EmptyState icon={SearchX} title={`No results for “${q}”`}>
-              Try a dish name like “Paneer” or a category like “Biryani”.
+              Try a dish name or a category from the menu.
             </EmptyState>
           ) : (
             <>

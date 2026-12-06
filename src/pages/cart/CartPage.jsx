@@ -33,7 +33,7 @@ import {
 } from '@/components/ui';
 import { useApp } from '@/context/appContext';
 import { useCartActions } from '@/hooks/useCartActions';
-import { clearCart, placeOrder, removeCard, removeCoupon } from '@/services/cart';
+import { clearCart, placeOrder, removeCoupon } from '@/services/cart';
 import { cn } from '@/utils/cx';
 import { money, pluralize } from '@/utils/format';
 import { notify } from '@/utils/notify';
@@ -117,7 +117,7 @@ function Cart() {
 
   const others = groupOpen ? tab.members.filter((m) => !m.you && m.lines.length) : [];
   const yourBill = cart.total;
-  const groupBill = groupOpen ? Math.round((tab.spent + cart.subtotal) * 1.05) : 0;
+  const groupBill = groupOpen ? Math.round(tab.spent + cart.subtotal) : 0;
 
   const onPlace = async (choice) => {
     try {
@@ -126,10 +126,18 @@ function Cart() {
       setCart({ ...cart, lines: [], count: 0, subtotal: 0, total: 0 });
       await refreshTab();
       setSheet(null);
-      if (choice === 'online') navigate(`/payment?type=order&orderId=${order.id}`);
-      else if (choice === 'group-online') navigate('/payment?type=group');
+      if (order.couponError)
+        notify(`Order placed, but the coupon wasn’t applied: ${order.couponError}`, {
+          tone: 'error',
+        });
+      if (choice === 'group-online') navigate('/payment?type=group');
       else navigate(`/order-placed/${order.id}`, { replace: true });
     } catch (err) {
+      if (err.code === 'auth_required') {
+        setSheet(null);
+        notify('Sign in to place your order — your cart is saved');
+        return navigate(`/login?next=${encodeURIComponent('/cart')}`);
+      }
       notify(err.message, { tone: 'error' });
       if (err.code === 'limit_exceeded') setSheet(null);
     }
@@ -190,9 +198,15 @@ function Cart() {
               <span className="text-12 text-ink-2">Table {table.replace('T-0', '')}</span>
             </div>
             <p className="mt-3 flex items-center gap-2 text-13 text-ink-1">
-              <Clock size={16} className="text-ink-2" aria-hidden /> Estimated ready in{' '}
-              <span className="font-semibold">25-30 min</span>
+              <Clock size={16} className="text-ink-2" aria-hidden /> Goes straight to the kitchen
+              when you place it
             </p>
+            {venue.orderingPaused && (
+              <p className="mt-2 text-13 font-semibold text-danger">
+                {venue.name} isn’t taking new orders right now
+                {venue.ordering?.reason ? ` · ${venue.ordering.reason}` : ''}
+              </p>
+            )}
           </div>
         )}
 
@@ -245,23 +259,12 @@ function Cart() {
           <Discount
             icon={TagIcon}
             label={cart.coupon ? `${cart.coupon.code} applied` : 'Apply Coupon'}
-            sub={cart.coupon ? `You save ${m2(cart.coupon.amount)}` : null}
+            sub={cart.coupon ? 'Checked by the restaurant when you place the order' : null}
             active={Boolean(cart.coupon)}
             onClick={() => setSheet('coupon')}
             onRemove={async () => setCart(await removeCoupon())}
           />
-          <Discount
-            icon={Gift}
-            label={cart.card ? `${cart.card.label} applied` : 'Redeem a Quavio Card'}
-            sub={
-              cart.card
-                ? `${cart.card.title} · saves ${money(cart.card.value)}`
-                : 'Use a card you’ve earned here'
-            }
-            active={Boolean(cart.card)}
-            onClick={() => setSheet('redeem')}
-            onRemove={async () => setCart(await removeCard())}
-          />
+          {/* Quavio Cards can't be applied to a real bill until they have a backend. */}
         </div>
 
         {groupOpen && others.length > 0 && (
@@ -299,16 +302,14 @@ function Cart() {
                   Your bill
                 </p>
                 <p className="mt-1 text-24 font-semibold">{money(yourBill)}</p>
-                <p className="text-11 text-white/70">
-                  {money(cart.subtotal)} + {money(cart.gst)} GST
-                </p>
+                <p className="text-11 text-white/70">Item total</p>
               </div>
               <div className="rounded-14 border border-line p-3.5">
                 <p className="text-10 font-semibold tracking-wider text-ink-3 uppercase">
                   Group bill
                 </p>
                 <p className="mt-1 text-24 font-semibold">{money(groupBill)}</p>
-                <p className="text-11 text-ink-2">All {tab.members.length} members · incl. GST</p>
+                <p className="text-11 text-ink-2">All {tab.members.length} members</p>
               </div>
             </div>
             <Note icon={tab.isHost ? Crown : Info} tone={tab.isHost ? 'mint' : 'sand'}>
@@ -325,7 +326,7 @@ function Cart() {
               {cart.coupon && (
                 <KeyValue
                   label={`Coupon (${cart.coupon.code})`}
-                  value={m2(-cart.coupon.amount)}
+                  value="Applied when you order"
                   tone="green"
                   className="text-13"
                 />
@@ -338,9 +339,13 @@ function Cart() {
                   className="text-13"
                 />
               )}
-              <KeyValue label="GST (5%)" value={m2(cart.gst)} className="text-13" />
               <Divider className="my-1" />
-              <KeyValue label="To Pay" value={m2(cart.total)} strong className="text-15" />
+              <KeyValue
+                label={cart.coupon ? 'To Pay (before coupon)' : 'To Pay'}
+                value={m2(cart.total)}
+                strong
+                className="text-15"
+              />
             </div>
           </Card>
         )}

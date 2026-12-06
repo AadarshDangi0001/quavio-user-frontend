@@ -1,188 +1,232 @@
-import { db, itemById, nextSeq, save, sum } from '@/mocks/db';
-import { cardView, cartView, currentTab, ME, orderView, tabView } from '@/mocks/dine';
+import { http } from '@/api/client';
+import { db, nextSeq, save } from '@/mocks/db';
+import { cardView, currentTab, tabView } from '@/mocks/dine';
 
+import { toOrder, totalsFor } from './mappers';
+import { itemsById, loadMenu } from './menu';
 import { apiError, call, nextId } from './request';
+import { readDine } from './session';
 
-export const getCart = () => call(() => cartView(), { url: '/dine/cart' });
+/**
+ * The cart lives in this browser (the backend has no cart): one per restaurant, kept in
+ * localStorage. Placing the order sends it to POST /public/orders.
+ */
+const KEY = 'quavio.guest.cart.v1';
+const MAX_LINES = 20;
+const MAX_QTY = 50;
+
+const empty = (restaurantId) => ({ restaurantId, lines: [], coupon: null });
+
+function readCart() {
+  const rid = readDine()?.restaurantId || null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved && saved.restaurantId === rid) return saved;
+  } catch {
+    /* corrupted storage: start empty */
+  }
+  return empty(rid);
+}
+
+function writeCart(cart) {
+  localStorage.setItem(KEY, JSON.stringify(cart));
+  return cart;
+}
+
+const subtotalOf = (lines) =>
+  Math.round(lines.reduce((a, l) => a + l.unitPrice * l.qty, 0) * 100) / 100;
+
+async function suggestionsFor(lines) {
+  try {
+    const { items } = await loadMenu();
+    const inCart = new Set(lines.map((l) => l.itemId));
+    const pool = items.filter((i) => i.available && !inCart.has(i.id) && !i.groups.length);
+    const popular = pool.filter((i) => i.popular || i.badge);
+    return (popular.length >= 3 ? popular : pool).slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Cart totals. No tax (backend bills are item total − coupon). A coupon is only checked by
+ * the backend once the order exists, so until then it shows as "applied when you order".
+ */
+async function cartView(cart = readCart()) {
+  const subtotal = subtotalOf(cart.lines);
+  const coupon = cart.coupon ? { code: cart.coupon, amount: 0, pending: true } : null;
+  return {
+    lines: cart.lines,
+    count: cart.lines.reduce((a, l) => a + l.qty, 0),
+    card: null,
+    ...totalsFor(subtotal, coupon),
+    suggestions: cart.lines.length ? await suggestionsFor(cart.lines) : [],
+  };
+}
+
+export const getCart = () => cartView();
 
 const sameOptions = (a = [], b = []) =>
   a.length === b.length && a.every((o) => b.some((x) => x.group === o.group && x.id === o.id));
 
 /**
- * Add a dish. `options` are the picks from the Customise sheet: [{ group, id, label, price }].
- * Identical picks merge into one line.
+ * Add a dish. `options` are the picks from the Customise sheet: [{ group, id, label, price }]
+ * where group is 'portion' (half/full) or 'addons'. Identical picks merge into one line.
  */
-export const addToCart = ({ itemId, qty = 1, options = [], note = '' }) =>
-  call(
-    () => {
-      if (!db.dine) throw apiError('Scan your table QR to start ordering');
-      const item = itemById(itemId);
-      if (!item) throw apiError('This dish is no longer available', 404);
-      if (!item.available) throw apiError(`${item.name} is unavailable right now`);
-      const existing = db.cart.lines.find(
-        (l) => l.itemId === itemId && sameOptions(l.options, options) && (l.note || '') === note,
-      );
-      if (existing) existing.qty += qty;
-      else
-        db.cart.lines.push({
-          id: nextId('line'),
-          itemId,
-          name: item.name,
-          image: item.image,
-          veg: item.veg,
-          basePrice: item.price,
-          unitPrice: item.price + sum(options, (o) => o.price || 0),
-          qty,
-          options,
-          note,
-        });
-      save();
-      return cartView();
-    },
-    { method: 'post', url: '/dine/cart/lines', data: { itemId, qty, options, note } },
-  );
+export async function addToCart({ itemId, qty = 1, options = [], note = '' }) {
+  if (!readDine()) throw apiError('Scan your table QR to start ordering');
+  const { items } = await loadMenu();
+  const item = items.find((i) => i.id === itemId);
+  if (!item) throw apiError('This dish is no longer available', 404);
+  if (!item.available) throw apiError(`${item.name} is unavailable right now`);
+  const cart = readCart();
+  const existing = cart.lines.find((l) => l.itemId === itemId && sameOptions(l.options, options));
+  if (existing) existing.qty = Math.min(existing.qty + qty, MAX_QTY);
+  else {
+    if (cart.lines.length >= MAX_LINES)
+      throw apiError(`An order can have up to ${MAX_LINES} different dishes`);
+    cart.lines.push({
+      id: nextId('line'),
+      itemId,
+      name: item.name,
+      image: item.image,
+      veg: item.veg,
+      basePrice: item.price,
+      unitPrice: item.price + options.reduce((a, o) => a + (o.price || 0), 0),
+      qty: Math.min(qty, MAX_QTY),
+      options,
+      note: '',
+      pricingType: options.find((o) => o.group === 'portion')?.id || item.defaultPricingType,
+      addonIds: options.filter((o) => o.group === 'addons').map((o) => o.id),
+    });
+  }
+  void note; // the backend has nowhere to keep kitchen notes yet
+  return cartView(writeCart(cart));
+}
 
-export const updateCartLine = (lineId, qty) =>
-  call(
-    () => {
-      const line = db.cart.lines.find((l) => l.id === lineId);
-      if (!line) throw apiError('That item is no longer in your cart', 404);
-      if (qty <= 0) db.cart.lines = db.cart.lines.filter((l) => l.id !== lineId);
-      else line.qty = Math.min(qty, 20);
-      save();
-      return cartView();
-    },
-    { method: 'patch', url: `/dine/cart/lines/${lineId}`, data: { qty } },
-  );
+export async function updateCartLine(lineId, qty) {
+  const cart = readCart();
+  const line = cart.lines.find((l) => l.id === lineId);
+  if (!line) throw apiError('That item is no longer in your cart', 404);
+  if (qty <= 0) cart.lines = cart.lines.filter((l) => l.id !== lineId);
+  else line.qty = Math.min(qty, MAX_QTY);
+  return cartView(writeCart(cart));
+}
 
-export const clearCart = () =>
-  call(
-    () => {
-      db.cart = { lines: [], coupon: null, cardId: null };
-      save();
-      return cartView();
-    },
-    { method: 'delete', url: '/dine/cart' },
-  );
+export async function clearCart() {
+  return cartView(writeCart(empty(readDine()?.restaurantId || null)));
+}
 
-export const applyCoupon = (code) =>
-  call(
-    () => {
-      const c = code.trim().toUpperCase();
-      if (c !== 'WELCOME10') throw apiError('This coupon isn’t valid at this venue');
-      db.cart.coupon = c;
-      save();
-      return cartView();
-    },
-    { method: 'post', url: '/dine/cart/coupon', data: { code } },
-  );
+/** Keep the code; the backend checks it right after the order is placed. */
+export async function applyCoupon(code) {
+  const c = String(code || '')
+    .trim()
+    .toUpperCase();
+  if (!c) throw apiError('Enter a coupon code');
+  if (c.length > 30) throw apiError('That code is too long');
+  const cart = readCart();
+  cart.coupon = c;
+  return cartView(writeCart(cart));
+}
 
-export const removeCoupon = () =>
-  call(
-    () => {
-      db.cart.coupon = null;
-      save();
-      return cartView();
-    },
-    { method: 'delete', url: '/dine/cart/coupon' },
-  );
+export async function removeCoupon() {
+  const cart = readCart();
+  cart.coupon = null;
+  return cartView(writeCart(cart));
+}
 
-/** Quavio Cards that can be used at this venue (C-03). */
+/* Quavio Cards have no backend yet: they can be browsed, but not applied to a real bill. */
 export const getRedeemableCards = () =>
-  call(
-    () => {
-      const subtotal = sum(db.cart.lines, (l) => l.unitPrice * l.qty);
-      return db.cards
-        .filter((c) => c.venueId === db.dine?.venueId)
-        .map((c) => ({
-          ...cardView(c),
-          eligible: c.status === 'available' && (!c.minSpend || subtotal >= c.minSpend),
-        }));
-    },
-    { url: '/dine/cart/cards' },
+  call(() =>
+    db.cards
+      .filter((c) => c.venueId === db.dine?.venueId)
+      .map((c) => ({ ...cardView(c), eligible: false })),
   );
+export const applyCard = () => cartView();
+export const removeCard = () => cartView();
 
-export const applyCard = (cardId) =>
-  call(
-    () => {
-      db.cart.cardId = cardId;
-      save();
-      return cartView();
-    },
-    { method: 'post', url: '/dine/cart/card', data: { cardId } },
-  );
-
-export const removeCard = () =>
-  call(
-    () => {
-      db.cart.cardId = null;
-      save();
-      return cartView();
-    },
-    { method: 'delete', url: '/dine/cart/card' },
-  );
+/** Mirror a Group Tab order into the dummy Group Tab so the tab screens show it. */
+function mirrorToGroupTab(order) {
+  const tab = currentTab();
+  if (!tab) return;
+  db.orders.push({
+    id: `ord_${nextSeq()}`,
+    number: order.number,
+    venueId: db.dine.venueId,
+    sessionId: db.dine.id,
+    table: db.dine.table,
+    placedAt: new Date().toISOString(),
+    payMode: 'group',
+    paid: false,
+    groupTabId: tab.id,
+    memberId: 'me',
+    lines: order.lines.map((l) => ({ ...l })),
+  });
+  save();
+}
 
 /**
- * Send the cart to the kitchen.
- *   payMode: 'group'  → added to the Group Tab (host settles)
- *            'online' → pay for this order now (client goes to the payment screen)
- *            'later'  → stays unpaid on the table bill
+ * Send the cart to the kitchen (POST /public/orders). Needs sign-in.
+ *   payMode 'later' → on the table bill; 'group' → also shown on the (dummy) Group Tab.
+ * Returns the order; `couponError` is set when the cart's coupon was refused.
  */
-export const placeOrder = ({ payMode = 'later' } = {}) =>
-  call(
-    () => {
-      if (!db.dine) throw apiError('Scan your table QR to start ordering');
-      if (!db.cart.lines.length) throw apiError('Your cart is empty');
-      const tab = currentTab();
-      if (payMode === 'group') {
-        if (!tab || tab.status !== 'open')
-          throw apiError('Your Group Tab is closed. Choose another way to pay.');
-        const view = tabView(tab);
-        const subtotal = sum(db.cart.lines, (l) => l.unitPrice * l.qty);
-        if (view.limit != null && view.spent + subtotal > view.limit)
-          throw Object.assign(
-            apiError(`This order goes past the ${tab.name} limit. Ask the host to update it.`, 409),
-            { code: 'limit_exceeded' },
-          );
-      }
-      const order = {
-        id: `ord_${nextSeq()}`,
-        number: db.seq,
-        venueId: db.dine.venueId,
-        sessionId: db.dine.id,
-        table: db.dine.table,
-        placedAt: new Date().toISOString(),
-        payMode,
-        paid: false,
-        groupTabId: payMode === 'group' ? tab.id : null,
-        memberId: ME,
-        lines: db.cart.lines.map((l) => ({ ...l })),
-        coupon: db.cart.coupon,
-        cardId: db.cart.cardId,
-      };
-      db.orders.push(order);
-      // Coupons and cards are settled on the final bill.
-      if (db.cart.coupon) db.bill.coupon = db.cart.coupon;
-      if (db.cart.cardId) db.bill.cardId = db.cart.cardId;
-      db.cart = { lines: [], coupon: null, cardId: null };
-      db.notifications.unshift({
-        id: nextId('n'),
-        kind: 'order',
-        title: `Order Received · ${db.dine.venueId === 'skygarden' ? 'Skygarden' : 'Venue'}`,
-        body: `${order.lines.map((l) => `${l.name} ×${l.qty}`).join(' and ')} sent to the kitchen.`,
-        at: order.placedAt,
-        read: false,
-      });
-      save();
-      return orderView(order);
-    },
-    { method: 'post', url: '/dine/orders', data: { payMode } },
-  );
+export async function placeOrder({ payMode = 'later' } = {}) {
+  const dine = readDine();
+  if (!dine) throw apiError('Scan your table QR to start ordering');
+  const cart = readCart();
+  if (!cart.lines.length) throw apiError('Your cart is empty');
 
-/** Shareable link for the current bill (C-06). */
-export const shareBill = ({ allowPay = true } = {}) =>
-  call(() => ({ url: `quavio.app/b/QV-${db.seq}`, allowPay }), {
-    method: 'post',
-    url: '/dine/bill/share',
-    data: { allowPay },
-  });
+  if (payMode === 'group') {
+    const tab = currentTab();
+    if (!tab || tab.status !== 'open')
+      throw apiError('Your Group Tab is closed. Choose another way to pay.');
+    const view = tabView(tab);
+    const subtotal = subtotalOf(cart.lines);
+    if (view.limit != null && view.spent + subtotal > view.limit)
+      throw apiError(
+        `This order goes past the ${tab.name} limit. Ask the host to update it.`,
+        409,
+        'limit_exceeded',
+      );
+  }
+
+  let placed;
+  try {
+    ({ order: placed } = await http.post('/public/orders', {
+      tableId: dine.tableId,
+      items: cart.lines.map((l) => ({
+        foodId: l.itemId,
+        quantity: l.qty,
+        ...(l.pricingType ? { pricingType: l.pricingType } : {}),
+        ...(l.addonIds?.length ? { addonIds: l.addonIds } : {}),
+      })),
+    }));
+  } catch (err) {
+    if (err.status === 401) throw apiError('Sign in to place your order', 401, 'auth_required');
+    throw err;
+  }
+
+  let couponError = null;
+  if (cart.coupon) {
+    try {
+      const res = await http.post(`/public/orders/${placed._id}/coupon`, { code: cart.coupon });
+      placed = res.order || placed;
+    } catch (err) {
+      couponError = err.message;
+    }
+  }
+
+  writeCart(empty(dine.restaurantId));
+  const order = { ...toOrder(placed, { itemsById: await itemsById() }), payMode, couponError };
+  if (payMode === 'group') mirrorToGroupTab(order);
+  return order;
+}
+
+/** Shareable link for the current bill (no backend yet: a link to this table). */
+export const shareBill = async ({ allowPay = true } = {}) => {
+  const dine = readDine();
+  return {
+    url: dine ? `${window.location.origin}/t/${dine.tableId}` : window.location.origin,
+    allowPay,
+  };
+};

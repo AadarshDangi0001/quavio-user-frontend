@@ -11,12 +11,14 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
-import { Button, Chip, Note, RoundStepper, Sheet, TextArea, VegMark } from '@/components/ui';
+import { Button, Chip, Note, RoundStepper, Sheet, VegMark } from '@/components/ui';
 import { useApp } from '@/context/appContext';
+import { useApi } from '@/hooks/useApi';
 import { filterOptions } from '@/mocks/data/menu';
 import { countFilters } from '@/services/menu';
-import { changeTable, requestService, SERVICE_TYPES } from '@/services/venue';
+import { changeTable, getServiceTypes, requestService, SERVICE_TYPES } from '@/services/venue';
 import { cn } from '@/utils/cx';
 import { money } from '@/utils/format';
 import { notify } from '@/utils/notify';
@@ -29,7 +31,6 @@ import { defaultPicks, picksToOptions } from './picks';
  */
 export function CustomiseSheet({ item, open, onClose, onAdd }) {
   const [picks, setPicks] = useState(() => defaultPicks(item?.groups));
-  const [note, setNote] = useState('');
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false);
   if (!item) return null;
@@ -50,7 +51,7 @@ export function CustomiseSheet({ item, open, onClose, onAdd }) {
 
   const submit = async () => {
     setBusy(true);
-    await onAdd({ qty, options, note: note.trim() });
+    await onAdd({ qty, options });
     setBusy(false);
     onClose();
   };
@@ -116,17 +117,7 @@ export function CustomiseSheet({ item, open, onClose, onAdd }) {
           )}
         </section>
       ))}
-      <section className="py-4">
-        <h3 className="t-overline text-brand">Special instructions</h3>
-        <TextArea
-          className="mt-3"
-          rows={2}
-          placeholder="Any specific requests for the kitchen…"
-          value={note}
-          onChange={(e) => setNote(e.target.value.slice(0, 140))}
-          aria-label="Special instructions"
-        />
-      </section>
+      {/* Kitchen notes aren't stored by the backend yet, so there's no instructions box. */}
     </Sheet>
   );
 }
@@ -213,11 +204,21 @@ const SERVICE_ICONS = {
 
 /** 11 · Request Service. */
 export function RequestServiceSheet({ open, onClose }) {
-  const { table } = useApp();
+  const { table, signedIn } = useApp();
+  const navigate = useNavigate();
+  const { data: types } = useApi(() => getServiceTypes(), [], {
+    skip: !open,
+    initial: SERVICE_TYPES,
+  });
   const [note, setNote] = useState('');
   const [sent, setSent] = useState(null);
   const [busy, setBusy] = useState(null);
   const send = async (type, text) => {
+    if (!signedIn) {
+      notify('Sign in to call the staff to your table');
+      onClose();
+      return navigate(`/login?next=${encodeURIComponent('/menu')}`);
+    }
     setBusy(type);
     try {
       const req = await requestService({ type, note: text });
@@ -240,7 +241,7 @@ export function RequestServiceSheet({ open, onClose }) {
         Table {table}
       </span>
       <div className="mt-6 grid grid-cols-2 gap-3">
-        {SERVICE_TYPES.map((s) => {
+        {(types || SERVICE_TYPES).map((s) => {
           const Icon = SERVICE_ICONS[s.id];
           const done = sent?.type === s.id;
           return (
@@ -312,7 +313,7 @@ export function TableSheet({ open, onClose }) {
       subtitle={`${venue.name} · moved tables? Pick your new one so orders reach you.`}
     >
       <div className="grid grid-cols-4 gap-2.5">
-        {venue.tables.map((t) => (
+        {(venue.tables || []).map((t) => (
           <button
             key={t}
             type="button"
@@ -351,7 +352,7 @@ export function TableSheet({ open, onClose }) {
 
 /** Venue Wi-Fi details (from the Open · Directions · Wifi chips). */
 export function WifiSheet({ open, onClose, venue }) {
-  if (!venue) return null;
+  if (!venue?.wifi) return null;
   return (
     <Sheet
       open={open}

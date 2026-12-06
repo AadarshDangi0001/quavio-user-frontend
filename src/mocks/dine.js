@@ -1,6 +1,6 @@
 import { suggestionIds } from './data/menu';
 import { externalTab, otherTables, partners, venues } from './data/seed';
-import { db, itemById, lineTotal, round2, sum, tick, tickSettlement, totals } from './db';
+import { db, GST_RATE, itemById, lineTotal, round2, sum, tick, tickSettlement, totals } from './db';
 
 /** Read models the services return. Kept apart from db.js so the shapes are easy to match to the API. */
 
@@ -145,7 +145,7 @@ export function billView() {
 
   const mineLines = aggregate(groupMine.flatMap((o) => o.lines).concat(ownLines));
   const mySubtotal = sum(mineLines, lineTotal);
-  const myGst = round2(mySubtotal * 0.05);
+  const myGst = round2(mySubtotal * GST_RATE);
 
   let group = null;
   if (tab) {

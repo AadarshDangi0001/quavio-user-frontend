@@ -201,12 +201,19 @@ function SoloBill({ bill, reload }) {
   const [busy, setBusy] = useState(false);
   if (bill.own.allPaid && !bill.own.lines.length) return <AllPaid bill={bill} />;
   if (!bill.own.lines.length) return <NoOrders />;
+  const online = bill.method === 'upi';
   const pay = async () => {
-    if (bill.method === 'upi') return navigate('/payment?type=bill');
+    if (online) return navigate('/payment?type=bill');
     setBusy(true);
-    await requestCounterPayment();
-    setBusy(false);
-    setCounter(true);
+    try {
+      await requestCounterPayment();
+      setCounter(true);
+    } catch (err) {
+      if (err.status === 401) return navigate(`/login?next=${encodeURIComponent('/bill')}`);
+      notify(err.message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <>
@@ -228,8 +235,23 @@ function SoloBill({ bill, reload }) {
           reload();
         }}
       />
-      <Button block size="lg" onClick={pay} loading={busy}>
-        PAY {m2(bill.own.totals.total)}
+      {online && !bill.own.readyToPay && (
+        <Note icon={Info} tone="sand">
+          Your bill is generated once your food is served
+          {bill.own.waitingCount > 1 ? ` (${bill.own.waitingCount} orders still on the way)` : ''}.
+          You can pay online then, or choose Pay at Counter now.
+        </Note>
+      )}
+      <Button
+        block
+        size="lg"
+        onClick={pay}
+        loading={busy}
+        disabled={online && !bill.own.readyToPay}
+      >
+        {online
+          ? `PAY ${m2(bill.own.totals.total)}`
+          : `Request bill · ${m2(bill.own.totals.total)}`}
       </Button>
       <p className="-mt-2 text-center text-12 text-ink-3">
         Split bill available in Group Tab sessions
@@ -254,15 +276,17 @@ function SoloBill({ bill, reload }) {
           <IconBubble icon={Store} size={64} />
           <h2 className="text-22 font-semibold">Staff is on the way</h2>
           <p className="text-15 text-ink-2">
-            We’ve told the team at Table {bill.table}. They’ll bring the card machine or collect
-            cash for {m2(bill.own.totals.total)}.
+            We’ve told the team at Table {bill.table}. They’ll bring your bill and collect{' '}
+            {m2(bill.own.totals.total)} by cash, card or UPI.
           </p>
-          <Button
-            variant="link"
-            onClick={() => (setCounter(false), navigate('/payment?type=bill'))}
-          >
-            Pay online instead
-          </Button>
+          {bill.own.readyToPay && (
+            <Button
+              variant="link"
+              onClick={() => (setCounter(false), navigate('/payment?type=bill'))}
+            >
+              Pay online instead
+            </Button>
+          )}
         </div>
       </Sheet>
     </>
