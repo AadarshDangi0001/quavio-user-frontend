@@ -36,15 +36,23 @@ function aggregate(lines) {
   return [...map.values()];
 }
 
-/** Your unpaid orders' totals: item total − coupons (no tax). */
-function ownTotals(orders) {
+/**
+ * Your unpaid orders' totals: item total − coupons + GST at the restaurant's rate.
+ * Once every order has its bill, the bills' own GST and totals are used (that's what's charged).
+ */
+function ownTotals(orders, gstRate = 0) {
   const subtotal = round2(sum(orders, (o) => o.subtotal));
   const off = round2(sum(orders, (o) => o.coupon?.amount || 0));
   const codes = [...new Set(orders.map((o) => o.coupon?.code).filter(Boolean))];
-  const totals = totalsFor(subtotal, off ? { code: codes.join(', '), amount: off } : null);
-  // Once generated, the backend bill is the amount that will be charged.
-  const billed = orders.every((o) => o.bill) && orders.length;
-  if (billed) totals.total = round2(sum(orders, (o) => o.bill.total));
+  const billed = orders.length > 0 && orders.every((o) => o.bill);
+  const rate = billed ? orders[0].bill.gstRate : gstRate;
+  const totals = totalsFor(subtotal, off ? { code: codes.join(', '), amount: off } : null, rate);
+  if (billed) {
+    totals.gst = round2(sum(orders, (o) => o.bill.gst));
+    totals.cgst = round2(Math.floor(totals.gst * 50) / 100);
+    totals.sgst = round2(totals.gst - totals.cgst);
+    totals.total = round2(sum(orders, (o) => o.bill.total));
+  }
   return totals;
 }
 
@@ -57,7 +65,7 @@ export async function getBill() {
   const unpaid = live.filter((o) => !o.paid);
   const paidOrders = live.filter((o) => o.paid);
   const ownLines = aggregate(unpaid.flatMap((o) => o.lines));
-  const totals = ownTotals(unpaid);
+  const totals = ownTotals(unpaid, venue.gstRate);
   const waiting = unpaid.filter((o) => !o.bill);
 
   // Group Tab and other tables (dummy data).
@@ -150,7 +158,7 @@ async function payableOrders(orderId) {
 }
 
 function intentFromOrders(orders, { venue, table }) {
-  const totals = ownTotals(orders);
+  const totals = ownTotals(orders, venue.gstRate);
   return {
     title: venue.name,
     venue,
@@ -332,6 +340,6 @@ export async function requestCounterPayment() {
 }
 
 export async function getPayment(id) {
-  const bill = await http.get(`/public/bills/${encodeURIComponent(id)}`);
+  const { bill } = await http.get(`/public/bills/${encodeURIComponent(id)}`);
   return { id, amount: (bill.totalInPaise || 0) / 100, at: bill.paidAt, status: bill.status };
 }

@@ -3,7 +3,7 @@ import { http } from '@/api/client';
 import { toOrder } from './mappers';
 import { itemsById } from './menu';
 import { apiError } from './request';
-import { readDine } from './session';
+import { readDine, touchDine } from './session';
 
 /** Your bills, keyed by order id (a bill exists once the order has been served). */
 export async function billsByOrder() {
@@ -43,6 +43,8 @@ export async function visitOrders() {
 /** Orders you placed at this visit, with live kitchen status, oldest first. */
 export async function getTableOrders() {
   const [orders, bills, menu] = await Promise.all([visitOrders(), billsByOrder(), itemsById()]);
+  // An order still running keeps the table session alive.
+  if (orders.some((o) => !['completed', 'cancelled'].includes(o.status))) touchDine();
   return orders.map((o) => toOrder(o, { bill: bills[String(o._id)], itemsById: menu }));
 }
 

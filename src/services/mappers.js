@@ -110,6 +110,8 @@ export function toVenue(r, tables = []) {
     ordering: r.ordering || { status: 'accepting' },
     orderingPaused: r.ordering?.status === 'paused',
     serviceRequestsEnabled: r.serviceRequestsEnabled !== false,
+    /** GST % the restaurant adds to bills (CGST + SGST, half each). */
+    gstRate: r.gstRate || 0,
     tables: tables.map((t) => String(t.tableNumber)),
     tableList: tables.map((t) => ({
       id: String(t.tableId),
@@ -239,7 +241,7 @@ export function toLine(item, i, itemsById = {}) {
     unitPrice: rupees(item.priceInPaise + addonsPaise),
     price: rupees(item.priceInPaise + addonsPaise),
     options,
-    note: '',
+    note: item.note || '',
   };
 }
 
@@ -267,13 +269,15 @@ export function toOrder(order, { bill = null, itemsById = {} } = {}) {
     total: bill ? rupees(bill.totalInPaise) : Math.max(0, subtotal - discount),
     payMode: 'later',
     paid,
-    paidVia: paid ? bill?.paymentMethod || null : null,
+    paidVia: paid ? PAID_VIA[bill?.paymentMethod] || null : null,
     bill: bill
       ? {
           id: String(bill._id),
           number: bill.billNumber,
           status: bill.status,
           total: rupees(bill.totalInPaise),
+          gst: rupees(bill.taxInPaise || 0),
+          gstRate: bill.gstRate || 0,
         }
       : null,
     active: !['completed', 'cancelled'].includes(order.status),
@@ -281,14 +285,32 @@ export function toOrder(order, { bill = null, itemsById = {} } = {}) {
   };
 }
 
-/** Totals block (no tax: backend bills are item total − coupon). Same keys the mock used. */
-export function totalsFor(subtotal, coupon = null) {
+const r2 = (n) => Math.round(n * 100) / 100;
+
+/**
+ * Totals block: item total − coupon, plus GST at the restaurant's rate (CGST + SGST,
+ * half each), the same way the backend bill computes it. Same keys the mock used.
+ */
+export function totalsFor(subtotal, coupon = null, gstRate = 0) {
   const off = coupon?.amount || 0;
-  const total = Math.max(0, Math.round((subtotal - off) * 100) / 100);
-  return { subtotal, coupon, card: null, cgst: 0, sgst: 0, gst: 0, total };
+  const taxable = Math.max(0, r2(subtotal - off));
+  const gst = r2((taxable * gstRate) / 100);
+  const cgst = r2(Math.floor(gst * 50) / 100);
+  return {
+    subtotal,
+    coupon,
+    card: null,
+    gstRate,
+    cgst,
+    sgst: r2(gst - cgst),
+    gst,
+    total: r2(taxable + gst),
+  };
 }
 
 /* --------------------------------------------------------------- bills */
+
+const PAID_VIA = { online: 'Online', upi: 'UPI', card: 'Card', cash: 'Cash' };
 
 /** A paid backend bill → a receipt in Visit History. */
 export function toReceipt(bill) {
@@ -309,13 +331,14 @@ export function toReceipt(bill) {
     venue: bill.restaurantName,
     table: bill.tableNumber != null ? String(bill.tableNumber) : '',
     at: bill.paidAt || bill.generatedAt || bill.createdAt,
-    paidVia: bill.paymentMethod ? String(bill.paymentMethod).toUpperCase() : null,
+    paidVia: PAID_VIA[bill.paymentMethod] || null,
     status: bill.status,
     items,
     subtotal: rupees(bill.subtotalInPaise),
     discount,
     card: null,
-    taxes: 0,
+    taxes: rupees(bill.taxInPaise || 0),
+    gstRate: bill.gstRate || 0,
     total: rupees(bill.totalInPaise),
   };
 }

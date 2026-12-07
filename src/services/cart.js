@@ -5,7 +5,8 @@ import { cardView, currentTab, tabView } from '@/mocks/dine';
 import { toOrder, totalsFor } from './mappers';
 import { itemsById, loadMenu } from './menu';
 import { apiError, call, nextId } from './request';
-import { readDine } from './session';
+import { readDine, touchDine } from './session';
+import { getVenue } from './venue';
 
 /**
  * The cart lives in this browser (the backend has no cart): one per restaurant, kept in
@@ -48,9 +49,19 @@ async function suggestionsFor(lines) {
   }
 }
 
+/** The restaurant's GST % (0 if it can't be read). */
+async function gstRate() {
+  try {
+    return (await getVenue()).gstRate || 0;
+  } catch {
+    return 0;
+  }
+}
+
 /**
- * Cart totals. No tax (backend bills are item total − coupon). A coupon is only checked by
- * the backend once the order exists, so until then it shows as "applied when you order".
+ * Cart totals: item total + GST at the restaurant's rate (as the bill will charge). A coupon
+ * is only checked by the backend once the order exists, so until then it shows as
+ * "applied when you order" and isn't taken off here.
  */
 async function cartView(cart = readCart()) {
   const subtotal = subtotalOf(cart.lines);
@@ -59,7 +70,7 @@ async function cartView(cart = readCart()) {
     lines: cart.lines,
     count: cart.lines.reduce((a, l) => a + l.qty, 0),
     card: null,
-    ...totalsFor(subtotal, coupon),
+    ...totalsFor(subtotal, coupon, cart.lines.length ? await gstRate() : 0),
     suggestions: cart.lines.length ? await suggestionsFor(cart.lines) : [],
   };
 }
@@ -80,7 +91,12 @@ export async function addToCart({ itemId, qty = 1, options = [], note = '' }) {
   if (!item) throw apiError('This dish is no longer available', 404);
   if (!item.available) throw apiError(`${item.name} is unavailable right now`);
   const cart = readCart();
-  const existing = cart.lines.find((l) => l.itemId === itemId && sameOptions(l.options, options));
+  const kitchenNote = String(note || '')
+    .trim()
+    .slice(0, 140);
+  const existing = cart.lines.find(
+    (l) => l.itemId === itemId && sameOptions(l.options, options) && (l.note || '') === kitchenNote,
+  );
   if (existing) existing.qty = Math.min(existing.qty + qty, MAX_QTY);
   else {
     if (cart.lines.length >= MAX_LINES)
@@ -95,12 +111,11 @@ export async function addToCart({ itemId, qty = 1, options = [], note = '' }) {
       unitPrice: item.price + options.reduce((a, o) => a + (o.price || 0), 0),
       qty: Math.min(qty, MAX_QTY),
       options,
-      note: '',
+      note: kitchenNote,
       pricingType: options.find((o) => o.group === 'portion')?.id || item.defaultPricingType,
       addonIds: options.filter((o) => o.group === 'addons').map((o) => o.id),
     });
   }
-  void note; // the backend has nowhere to keep kitchen notes yet
   return cartView(writeCart(cart));
 }
 
@@ -199,6 +214,7 @@ export async function placeOrder({ payMode = 'later' } = {}) {
         quantity: l.qty,
         ...(l.pricingType ? { pricingType: l.pricingType } : {}),
         ...(l.addonIds?.length ? { addonIds: l.addonIds } : {}),
+        ...(l.note ? { note: l.note } : {}),
       })),
     }));
   } catch (err) {
@@ -217,6 +233,7 @@ export async function placeOrder({ payMode = 'later' } = {}) {
   }
 
   writeCart(empty(dine.restaurantId));
+  touchDine();
   const order = { ...toOrder(placed, { itemsById: await itemsById() }), payMode, couponError };
   if (payMode === 'group') mirrorToGroupTab(order);
   return order;

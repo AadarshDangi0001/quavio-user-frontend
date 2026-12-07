@@ -13,7 +13,7 @@ import {
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { Button, Chip, Note, RoundStepper, Sheet, VegMark } from '@/components/ui';
+import { Button, Chip, Note, RoundStepper, Sheet, TextArea, VegMark } from '@/components/ui';
 import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import { filterOptions } from '@/mocks/data/menu';
@@ -32,6 +32,7 @@ import { defaultPicks, picksToOptions } from './picks';
 export function CustomiseSheet({ item, open, onClose, onAdd }) {
   const [picks, setPicks] = useState(() => defaultPicks(item?.groups));
   const [qty, setQty] = useState(1);
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   if (!item) return null;
   const options = picksToOptions(item.groups, picks);
@@ -51,7 +52,7 @@ export function CustomiseSheet({ item, open, onClose, onAdd }) {
 
   const submit = async () => {
     setBusy(true);
-    await onAdd({ qty, options });
+    await onAdd({ qty, options, note: note.trim() });
     setBusy(false);
     onClose();
   };
@@ -117,7 +118,17 @@ export function CustomiseSheet({ item, open, onClose, onAdd }) {
           )}
         </section>
       ))}
-      {/* Kitchen notes aren't stored by the backend yet, so there's no instructions box. */}
+      <section className="py-4">
+        <h3 className="t-overline text-brand">Special instructions</h3>
+        <TextArea
+          className="mt-3"
+          rows={2}
+          placeholder="Any specific requests for the kitchen, e.g. no onion…"
+          value={note}
+          onChange={(e) => setNote(e.target.value.slice(0, 140))}
+          aria-label="Special instructions"
+        />
+      </section>
     </Sheet>
   );
 }

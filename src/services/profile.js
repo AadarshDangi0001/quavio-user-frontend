@@ -174,7 +174,8 @@ export async function getOrderHistory() {
 /** A receipt by bill number or bill id. */
 export async function getReceipt(id) {
   try {
-    return toReceipt(await http.get(`/public/bills/${encodeURIComponent(id)}`));
+    const { bill } = await http.get(`/public/bills/${encodeURIComponent(id)}`);
+    return toReceipt(bill);
   } catch (err) {
     if (err.status !== 404 && err.status !== 400) throw err;
     const match = (await paidBills()).find((b) => b.billNumber === id || String(b._id) === id);

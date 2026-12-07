@@ -15,7 +15,9 @@ export default defineConfig(({ mode }) => {
       alias: { '@': path.resolve(import.meta.dirname, 'src') },
     },
     // Proxy the API so the backend's HttpOnly auth cookies are first-party.
-    server: { port: 3001, open: true, proxy },
+    // 127.0.0.1, not localhost: cookies are shared by every port of a host, so running
+    // the guest app on localhost would log the restaurant dashboard (localhost:3000) out.
+    server: { host: '127.0.0.1', port: 3001, open: 'http://127.0.0.1:3001/', proxy },
     preview: { port: 4173, proxy },
     build: { outDir: 'dist', sourcemap: false },
   };

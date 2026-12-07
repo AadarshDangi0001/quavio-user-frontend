@@ -339,6 +339,13 @@ function Cart() {
                   className="text-13"
                 />
               )}
+              {cart.gst > 0 && (
+                <KeyValue
+                  label={`GST (${cart.gstRate}%)`}
+                  value={m2(cart.gst)}
+                  className="text-13"
+                />
+              )}
               <Divider className="my-1" />
               <KeyValue
                 label={cart.coupon ? 'To Pay (before coupon)' : 'To Pay'}

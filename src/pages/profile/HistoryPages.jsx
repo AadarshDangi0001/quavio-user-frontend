@@ -476,7 +476,11 @@ export function ReceiptPage() {
                 />
               )}
               {r.taxes > 0 && (
-                <KeyValue label="Taxes & Service Charge" value={m2(r.taxes)} className="text-13" />
+                <KeyValue
+                  label={`GST${r.gstRate ? ` (${r.gstRate}%)` : ''}`}
+                  value={m2(r.taxes)}
+                  className="text-13"
+                />
               )}
               <KeyValue
                 label="Grand Total"

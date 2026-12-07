@@ -164,8 +164,8 @@ export function BillSummary({ totals, rows = [], title = 'Bill Summary', classNa
         )}
         {totals.gst > 0 && (
           <>
-            <KeyValue label="CGST (2.5%)" value={m2(totals.cgst)} />
-            <KeyValue label="SGST (2.5%)" value={m2(totals.sgst)} />
+            <KeyValue label={`CGST (${(totals.gstRate || 5) / 2}%)`} value={m2(totals.cgst)} />
+            <KeyValue label={`SGST (${(totals.gstRate || 5) / 2}%)`} value={m2(totals.sgst)} />
           </>
         )}
         <Divider />

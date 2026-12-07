@@ -158,7 +158,6 @@ export const router = createBrowserRouter([
             path: '/notifications',
             element: page(() => import('@/pages/profile/SettingsPages'), 'AlertsPage'),
           },
-          { path: '/screens', element: page(() => import('@/pages/misc/ScreensPage')) },
           { path: '*', element: page(() => import('@/pages/misc/MiscPages'), 'NotFoundPage') },
         ],
       },

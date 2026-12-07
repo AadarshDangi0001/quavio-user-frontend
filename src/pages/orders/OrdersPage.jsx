@@ -12,6 +12,7 @@ import {
   Skeleton,
   VegMark,
 } from '@/components/ui';
+import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import { useTicker } from '@/hooks/useCountdown';
 import { getTableOrders } from '@/services/orders';
@@ -83,6 +84,7 @@ function Tracker({ order }) {
 }
 
 function Orders() {
+  const { venue } = useApp();
   const tick = useTicker(8000);
   const { data: orders, error, reload } = useApi(() => getTableOrders(), [tick]);
   if (error) return <ErrorState error={error} onRetry={reload} />;
@@ -104,6 +106,13 @@ function Orders() {
     [...live].reverse().find((o) => o.status !== 'delivered') || live.at(-1) || orders.at(-1);
   const subtotal = live.reduce((a, o) => a + o.subtotal, 0);
   const discount = live.reduce((a, o) => a + (o.coupon?.amount || 0), 0);
+  // GST: the bill's when it exists, otherwise the restaurant's rate on what's ordered.
+  const rate = venue?.gstRate || 0;
+  const gst = live.reduce(
+    (a, o) =>
+      a + (o.bill ? o.bill.gst : Math.round((o.subtotal - (o.coupon?.amount || 0)) * rate) / 100),
+    0,
+  );
   return (
     <div className="flex flex-col gap-4 px-4">
       <Tracker order={active} />
@@ -130,6 +139,9 @@ function Orders() {
                       {l.options.map((x) => x.label).join(', ')}
                     </span>
                   )}
+                  {l.note && (
+                    <span className="block truncate text-12 text-ink-3 italic">“{l.note}”</span>
+                  )}
                 </span>
                 <Badge tone={STATUS[l.status].tone}>{STATUS[l.status].label}</Badge>
                 <span className="w-14 text-right text-15 font-medium">
@@ -145,10 +157,11 @@ function Orders() {
         {discount > 0 && (
           <KeyValue label="Coupon" value={money(-discount, { decimals: true })} tone="green" />
         )}
+        {gst > 0 && <KeyValue label="GST" value={money(gst, { decimals: true })} />}
         <Divider className="my-1" />
         <KeyValue
           label="Total Amount"
-          value={money(subtotal - discount, { decimals: true })}
+          value={money(subtotal - discount + gst, { decimals: true })}
           strong
           className="text-18"
         />

@@ -203,7 +203,10 @@ export function PaymentPage() {
                 />
               )}
               {intent.totals.gst > 0 && (
-                <KeyValue label="GST (5%)" value={money(intent.totals.gst)} />
+                <KeyValue
+                  label={`GST (${intent.totals.gstRate || 5}%)`}
+                  value={money(intent.totals.gst)}
+                />
               )}
               {intent.totals.card && (
                 <KeyValue

@@ -65,9 +65,34 @@ export function TableEntryPage() {
   );
 }
 
+/** Returns detect(video) → QR text or null, using BarcodeDetector or jsQR. */
+async function makeDetector() {
+  if ('BarcodeDetector' in window) {
+    const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    return async (video) => (await detector.detect(video))[0]?.rawValue || null;
+  }
+  const { default: jsQR } = await import('jsqr');
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  return async (video) => {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    if (!w || !h) return null;
+    // Downscale big camera frames: faster, and QR codes are large on the screen.
+    const scale = Math.min(1, 640 / Math.max(w, h));
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return (
+      jsQR(data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' })?.data || null
+    );
+  };
+}
+
 /**
- * 01 · QR scanner. Uses the camera + BarcodeDetector when the browser has them;
- * otherwise "Enter table number" works once you've scanned at this restaurant before.
+ * 01 · QR scanner. Uses the camera with BarcodeDetector (Chrome/Android) or jsQR (iOS Safari
+ * and others). Without a camera, "Enter table number" works once you've scanned here before.
  */
 export default function ScanPage() {
   const navigate = useNavigate();
@@ -109,20 +134,24 @@ export default function ScanPage() {
         video.current.srcObject = stream;
         await video.current.play();
         setCamera('on');
-        if ('BarcodeDetector' in window) {
-          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-          const loop = async () => {
-            if (!live || done.current) return;
+        // Chrome/Android have BarcodeDetector; iOS Safari doesn't, so decode frames with
+        // jsQR there (loaded only when needed). A few frames a second is plenty.
+        const detect = await makeDetector();
+        let last = 0;
+        const loop = async (t = 0) => {
+          if (!live || done.current) return;
+          if (t - last > 150) {
+            last = t;
             try {
-              const codes = await detector.detect(video.current);
-              if (codes[0]) return start(codes[0].rawValue);
+              const text = await detect(video.current);
+              if (text) return start(text);
             } catch {
               /* frame not ready */
             }
-            raf = requestAnimationFrame(loop);
-          };
-          loop();
-        }
+          }
+          raf = requestAnimationFrame(loop);
+        };
+        loop();
       } catch {
         if (live) setCamera('off');
       }
