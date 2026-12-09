@@ -1,6 +1,6 @@
 import { http } from '@/api/client';
-import { db, nextSeq, save } from '@/mocks/db';
-import { cardView, currentTab, tabView } from '@/mocks/dine';
+import { db } from '@/mocks/db';
+import { cardView } from '@/mocks/dine';
 
 import { toOrder, totalsFor } from './mappers';
 import { itemsById, loadMenu } from './menu';
@@ -160,29 +160,10 @@ export const getRedeemableCards = () =>
 export const applyCard = () => cartView();
 export const removeCard = () => cartView();
 
-/** Mirror a Group Tab order into the dummy Group Tab so the tab screens show it. */
-function mirrorToGroupTab(order) {
-  const tab = currentTab();
-  if (!tab) return;
-  db.orders.push({
-    id: `ord_${nextSeq()}`,
-    number: order.number,
-    venueId: db.dine.venueId,
-    sessionId: db.dine.id,
-    table: db.dine.table,
-    placedAt: new Date().toISOString(),
-    payMode: 'group',
-    paid: false,
-    groupTabId: tab.id,
-    memberId: 'me',
-    lines: order.lines.map((l) => ({ ...l })),
-  });
-  save();
-}
-
 /**
  * Send the cart to the kitchen (POST /public/orders). Needs sign-in.
- *   payMode 'later' → on the table bill; 'group' → also shown on the (dummy) Group Tab.
+ * When you're on a Group Tab, the backend puts the order on the tab (and refuses it if it
+ * would go past the tab's limit, or while the host is settling).
  * Returns the order; `couponError` is set when the cart's coupon was refused.
  */
 export async function placeOrder({ payMode = 'later' } = {}) {
@@ -190,20 +171,6 @@ export async function placeOrder({ payMode = 'later' } = {}) {
   if (!dine) throw apiError('Scan your table QR to start ordering');
   const cart = readCart();
   if (!cart.lines.length) throw apiError('Your cart is empty');
-
-  if (payMode === 'group') {
-    const tab = currentTab();
-    if (!tab || tab.status !== 'open')
-      throw apiError('Your Group Tab is closed. Choose another way to pay.');
-    const view = tabView(tab);
-    const subtotal = subtotalOf(cart.lines);
-    if (view.limit != null && view.spent + subtotal > view.limit)
-      throw apiError(
-        `This order goes past the ${tab.name} limit. Ask the host to update it.`,
-        409,
-        'limit_exceeded',
-      );
-  }
 
   let placed;
   try {
@@ -219,6 +186,8 @@ export async function placeOrder({ payMode = 'later' } = {}) {
     }));
   } catch (err) {
     if (err.status === 401) throw apiError('Sign in to place your order', 401, 'auth_required');
+    if (err.status === 409 && /limit/.test(err.message))
+      throw apiError(err.message, 409, 'limit_exceeded');
     throw err;
   }
 
@@ -234,9 +203,8 @@ export async function placeOrder({ payMode = 'later' } = {}) {
 
   writeCart(empty(dine.restaurantId));
   touchDine();
-  const order = { ...toOrder(placed, { itemsById: await itemsById() }), payMode, couponError };
-  if (payMode === 'group') mirrorToGroupTab(order);
-  return order;
+  const order = toOrder(placed, { itemsById: await itemsById() });
+  return { ...order, payMode: order.groupTabId ? 'group' : payMode, couponError };
 }
 
 /** Shareable link for the current bill (no backend yet: a link to this table). */

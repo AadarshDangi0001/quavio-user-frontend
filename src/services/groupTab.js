@@ -1,314 +1,475 @@
-import { friendOrders, friends } from '@/mocks/data/seed';
-import { db, nextSeq, round2, save } from '@/mocks/db';
-import { billView, currentTab, externalTab, ME, tabView } from '@/mocks/dine';
+import { http } from '@/api/client';
+import { checkoutPayment } from '@/utils/razorpay';
 
-import { apiError, call } from './request';
+import { rupees, toLine } from './mappers';
+import { itemsById } from './menu';
+import { apiError } from './request';
+import { readDine, tableLabel, writeDine } from './session';
+import { requestService } from './venue';
+
+/*
+ * Group Tab — real backend (/api/v1/public/group-tabs). Friends at one table share a running
+ * bill: everyone orders on their own phone (every order at the tab's table goes on the tab),
+ * and the host settles at the end:
+ *   together   → the host pays the whole tab
+ *   individual → each pays for what they ordered
+ *   equal      → everyone pays the same
+ *   custom     → the host types each person's amount
+ * Shares are paid online (Razorpay) or at the table (staff collect them). The host can cover
+ * whatever friends leave unpaid. Money from the API is in paise; the screens use rupees.
+ *
+ * The view returned here keeps the shape the Group Tab screens were built against.
+ */
+
+const BASE = '/public/group-tabs';
+const LAST_KEY = 'quavio.guest.lastTab.v1';
+const TONES = ['teal', 'orange', 'gold', 'blue', 'mint'];
+
+/* ------------------------------------------------------------ last tab (for receipts) */
+
+const readLast = () => {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_KEY)) || null;
+  } catch {
+    return null;
+  }
+};
+const writeLast = (v) =>
+  v ? localStorage.setItem(LAST_KEY, JSON.stringify(v)) : localStorage.removeItem(LAST_KEY);
+
+/* ------------------------------------------------------------------- mapping */
+
+const STATUS = { open: 'open', settling: 'closed', settled: 'settled', cancelled: 'cancelled' };
+
+/** Backend tab → the shape the screens use (rupees, `id`s, members with their lines). */
+export function toTabView(api, menu = {}) {
+  if (!api) return null;
+  const toneOf = new Map();
+  let t = 0;
+  for (const m of api.members) toneOf.set(m.userId, m.you ? 'brand' : TONES[t++ % TONES.length]);
+
+  const linesBy = new Map();
+  const lastBy = new Map();
+  for (const o of api.orders.filter((x) => x.status !== 'cancelled')) {
+    const lines = o.items.map((it, i) => ({
+      ...toLine(it, i, menu),
+      id: `${o.orderId}-${i}`,
+      placedAt: o.createdAt,
+    }));
+    linesBy.set(o.userId, [...(linesBy.get(o.userId) || []), ...lines]);
+    lastBy.set(o.userId, o.createdAt);
+  }
+
+  const members = api.members.map((m) => {
+    const lines = linesBy.get(m.userId) || [];
+    return {
+      id: m.userId,
+      name: m.you ? m.name || 'You' : m.name,
+      you: m.you,
+      role: m.isHost ? 'host' : 'member',
+      tone: toneOf.get(m.userId),
+      joinedAt: m.joinedAt,
+      removed: Boolean(m.removedAt),
+      lines,
+      items: lines.reduce((a, l) => a + l.qty, 0),
+      spent: rupees(m.spentInPaise),
+      lastAt: lastBy.get(m.userId) || null,
+    };
+  });
+  const active = members.filter((m) => !m.removed);
+  const host = members.find((m) => m.role === 'host');
+  const spent = rupees(api.totals.spentInPaise);
+  const limit = api.limitInPaise == null ? null : rupees(api.limitInPaise);
+
+  const settlement = api.settlement
+    ? {
+        mode: api.settlement.mode,
+        total: rupees(api.settlement.totalInPaise),
+        requestedAt: api.settlement.requestedAt,
+        paid: rupees(api.settlement.paidInPaise),
+        remaining: rupees(api.settlement.remainingInPaise),
+        shares: api.settlement.shares.map((s) => ({
+          id: s.shareId,
+          memberId: s.userId,
+          name: s.you ? 'You' : s.name,
+          you: s.you,
+          tone: toneOf.get(s.userId),
+          amount: rupees(s.amountInPaise),
+          status: s.status,
+          method: METHOD_LABEL[s.method] || s.method,
+          paidAt: s.paidAt,
+        })),
+      }
+    : null;
+  const paidMethods = [
+    ...new Set((settlement?.shares || []).filter((s) => s.status === 'paid').map((s) => s.method)),
+  ];
+
+  return {
+    id: api.id,
+    name: api.name,
+    code: api.joinCode,
+    status: STATUS[api.status] || api.status,
+    backendStatus: api.status,
+    restaurantId: api.restaurant.id,
+    venue: { name: api.restaurant.name },
+    tableId: api.table.id,
+    table: api.table.tableNumber != null ? tableLabel(api.table.tableNumber) : '',
+    isHost: Boolean(api.you?.isHost),
+    isMember: Boolean(api.you?.isMember),
+    hostName: host?.you ? 'You' : host?.name || 'Host',
+    members: active,
+    removed: members.filter((m) => m.removed),
+    allMembers: members,
+    you: members.find((m) => m.you) || null,
+    orders: api.orders,
+    spent,
+    billed: rupees(api.totals.billedInPaise),
+    waitingOrders: api.totals.waitingOrders,
+    items: members.reduce((a, m) => a + m.items, 0),
+    limit,
+    remaining: limit == null ? null : Math.max(0, limit - spent),
+    percent: limit ? Math.min(1, spent / limit) : 0,
+    nearLimit: limit ? spent / limit >= 0.9 : false,
+    settlement,
+    myShares: (settlement?.shares || []).filter((s) => s.you && s.status === 'unpaid'),
+    createdAt: api.createdAt,
+    settledAt: api.settledAt,
+    paidVia: paidMethods.join(' + ') || null,
+  };
+}
+
+const view = async (api) => {
+  if (api) writeLast({ id: api.id, name: api.name });
+  return toTabView(api, await itemsById().catch(() => ({})));
+};
+
+const loggedOut = (err) => err.status === 401 || err.status === 403;
+
+/* -------------------------------------------------------------------- reads */
+
+/**
+ * Your Group Tab: the live one, or the one you were on if it was settled in the last few
+ * hours (so the receipt and "settled" screens still work). null when there's none.
+ */
+export async function getGroupTab() {
+  let live;
+  try {
+    ({ groupTab: live } = await http.get(`${BASE}/current`));
+  } catch (err) {
+    if (loggedOut(err)) return null;
+    throw err;
+  }
+  if (live) return view(live);
+
+  const last = readLast();
+  if (!last?.id) return null;
+  try {
+    const { groupTab } = await http.get(`${BASE}/${last.id}`);
+    const recent =
+      groupTab.status === 'settled' &&
+      Date.now() - new Date(groupTab.settledAt).getTime() < 6 * 60 * 60 * 1000;
+    if (recent && groupTab.you?.isMember) return view(groupTab);
+  } catch {
+    /* gone or not ours any more */
+  }
+  return null;
+}
+
+/** Was I removed from the tab I was on? Shown once on the menu (GT-13). */
+export async function consumeRemovedNotice() {
+  const last = readLast();
+  if (!last?.id) return { removed: false };
+  try {
+    const { groupTab } = await http.get(`${BASE}/${last.id}`);
+    if (groupTab.status !== 'cancelled' && groupTab.you && !groupTab.you.isMember) {
+      writeLast(null);
+      return {
+        removed: groupTab.status === 'open' || groupTab.status === 'settling',
+        tabName: groupTab.name,
+      };
+    }
+    if (groupTab.status === 'cancelled') writeLast(null);
+  } catch {
+    /* ignore */
+  }
+  return { removed: false };
+}
 
 const conflict = (code, message) => Object.assign(apiError(message, 409), { code });
 
-/** The open Group Tab at this table, or null. */
-export const getGroupTab = () => call(() => tabView(), { url: '/dine/group-tab' });
-
-function guardNewTab() {
-  if (!db.dine) throw apiError('Scan your table QR first');
-  if (!db.auth.token) throw conflict('auth_required', 'Sign in to start a Group Tab');
-  const tab = currentTab();
-  if (tab && tab.status === 'open') {
-    if (tab.role === 'host') throw conflict('has_open_tab', 'You already have an open Group Tab');
+/** Throws a coded error if starting/joining isn't possible right now (GT-02 / GT-10). */
+export async function canStartGroupTab() {
+  if (!readDine()) throw apiError('Scan your table QR first');
+  let live;
+  try {
+    ({ groupTab: live } = await http.get(`${BASE}/current`));
+  } catch (err) {
+    if (loggedOut(err)) throw conflict('auth_required', 'Sign in to start a Group Tab');
+    throw err;
+  }
+  if (live) {
+    if (live.you?.isHost) throw conflict('has_open_tab', 'You already have an open Group Tab');
     throw conflict('on_other_tab', 'You are already on another Group Tab');
+  }
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------- start / join */
+
+export async function startGroupTab({ name, limit }) {
+  const dine = readDine();
+  if (!dine) throw apiError('Scan your table QR first');
+  try {
+    const { groupTab } = await http.post(BASE, {
+      tableId: dine.tableId,
+      name: String(name || '').trim(),
+      ...(limit != null ? { limitInPaise: Math.round(limit * 100) } : {}),
+    });
+    return view(groupTab);
+  } catch (err) {
+    if (err.status === 401) throw conflict('auth_required', 'Sign in to start a Group Tab');
+    throw err;
   }
 }
 
-/** Throws a coded error if starting/joining isn't possible right now (used before showing GT-02 / GT-10). */
-export const canStartGroupTab = () =>
-  call(
-    () => {
-      guardNewTab();
-      return { ok: true };
-    },
-    { url: '/dine/group-tab/eligibility' },
-  );
-
-export const startGroupTab = ({ name, limit }) =>
-  call(
-    () => {
-      if (!name?.trim()) throw apiError('Give your Group Tab a name');
-      if (limit != null && limit < 100) throw apiError('Set a limit of at least ₹100');
-      guardNewTab();
-      db.groupTab = {
-        id: `gt_${nextSeq()}`,
-        name: name.trim(),
-        code: db.seq === 1047 ? '482916' : String(100000 + Math.floor(Math.random() * 899999)),
-        venueId: db.dine.venueId,
-        table: db.dine.table,
-        sessionId: db.dine.id,
-        limit: limit ?? null,
-        role: 'host',
-        status: 'open',
-        createdAt: new Date().toISOString(),
-        demoFriends: true,
-        members: [
-          {
-            id: ME,
-            name: db.user.name,
-            role: 'host',
-            tone: 'brand',
-            joinedAt: new Date().toISOString(),
-          },
-        ],
-        settlement: null,
-      };
-      save();
-      return tabView();
-    },
-    { method: 'post', url: '/dine/group-tab', data: { name, limit } },
-  );
-
-/** Find a tab by its 6-digit join code (GT-10 preview). */
-export const lookupGroupTab = (code) =>
-  call(
-    () => {
-      if (!/^\d{6}$/.test(code)) throw apiError('Enter the 6-digit code');
-      if (code === '000000') throw apiError('No open Group Tab uses that code', 404);
-      return {
-        code,
-        name: externalTab.name,
-        hostName: externalTab.host.name.split(' ')[0],
-        table: db.dine?.table || externalTab.table,
-        joined: 3,
-      };
-    },
-    { url: `/dine/group-tab/lookup/${code}` },
-  );
-
-export const joinGroupTab = (code) =>
-  call(
-    () => {
-      if (!/^\d{6}$/.test(code)) throw apiError('Enter the 6-digit code');
-      guardNewTab();
-      const id = `gt_${nextSeq()}`;
-      const others = [
-        { ...externalTab.host, role: 'host' },
-        ...friends.filter((f) => f.id !== 'u_piyush').map((f) => ({ ...f, role: 'member' })),
-      ];
-      db.groupTab = {
-        id,
-        name: externalTab.name,
-        code,
-        venueId: db.dine.venueId,
-        table: db.dine.table,
-        sessionId: db.dine.id,
-        limit: externalTab.limit,
-        role: 'member',
-        host: externalTab.host,
-        status: 'open',
-        createdAt: new Date(Date.now() - 40 * 60000).toISOString(),
-        members: [
-          ...others.map((m) => ({
-            ...m,
-            joinedAt: new Date(Date.now() - 30 * 60000).toISOString(),
-          })),
-          {
-            id: ME,
-            name: db.user.name,
-            role: 'member',
-            tone: 'brand',
-            joinedAt: new Date().toISOString(),
-          },
-        ],
-        settlement: null,
-      };
-      // Orders the others already placed.
-      const seeded = {
-        u_rohan: friendOrders.u_piyush,
-        u_aadarsh: friendOrders.u_aadarsh,
-        u_harshith: friendOrders.u_harshith,
-      };
-      Object.entries(seeded).forEach(([memberId, lines], i) => {
-        db.orders.push({
-          id: `ord_${nextSeq()}`,
-          number: db.seq,
-          venueId: db.dine.venueId,
-          sessionId: db.dine.id,
-          table: db.dine.table,
-          placedAt: new Date(Date.now() - (25 - i * 5) * 60000).toISOString(),
-          payMode: 'group',
-          paid: false,
-          groupTabId: id,
-          memberId,
-          lines: lines.map((l, j) => ({
-            id: `l_${memberId}_${j}`,
-            ...l,
-            unitPrice: l.price,
-            options: [],
-          })),
-        });
-      });
-      save();
-      return tabView();
-    },
-    { method: 'post', url: '/dine/group-tab/join', data: { code } },
-  );
-
-export const updateTabLimit = (limit) =>
-  call(
-    () => {
-      const tab = currentTab();
-      if (!tab) throw apiError('No open Group Tab', 404);
-      const view = tabView(tab);
-      if (limit != null && limit <= view.spent)
-        throw apiError(
-          `The new limit must be higher than what’s already been spent (₹${view.spent})`,
-        );
-      tab.limit = limit;
-      save();
-      return tabView();
-    },
-    { method: 'patch', url: '/dine/group-tab', data: { limit } },
-  );
-
-export const removeMember = (memberId) =>
-  call(
-    () => {
-      const tab = currentTab();
-      const m = tab?.members.find((x) => x.id === memberId);
-      if (!m) throw apiError('Member not found', 404);
-      m.removed = true;
-      save();
-      return tabView();
-    },
-    { method: 'delete', url: `/dine/group-tab/members/${memberId}` },
-  );
-
-export const closeGroupTab = () =>
-  call(
-    () => {
-      const tab = currentTab();
-      if (!tab) throw apiError('No open Group Tab', 404);
-      tab.status = 'closed';
-      tab.closedAt = new Date().toISOString();
-      save();
-      return tabView();
-    },
-    { method: 'post', url: '/dine/group-tab/close' },
-  );
-
-/** Leave a tab you joined (or close one you host) so you can start/join another. */
-export const leaveGroupTab = () =>
-  call(
-    () => {
-      db.groupTab = null;
-      db.demo.removedFromTab = false;
-      save();
-      return null;
-    },
-    { method: 'post', url: '/dine/group-tab/leave' },
-  );
-
-export const remindMembers = (memberId) =>
-  call(() => ({ reminded: memberId || 'all' }), {
-    method: 'post',
-    url: '/dine/group-tab/remind',
-    data: { memberId },
-  });
+/** Find a tab by its 6-digit join code (GT-10 preview). Works before sign-in. */
+export async function lookupGroupTab(code) {
+  if (!/^\d{6}$/.test(code)) throw apiError('Enter the 6-digit code');
+  const { groupTab: t } = await http.get(`${BASE}/code/${code}`);
+  const dine = readDine();
+  return {
+    code,
+    id: t.id,
+    name: t.name,
+    hostName: t.hostName,
+    table: t.table.tableNumber != null ? tableLabel(t.table.tableNumber) : '',
+    joined: t.memberCount,
+    restaurantId: t.restaurant.id,
+    restaurantName: t.restaurant.name,
+    otherVenue: Boolean(dine && dine.restaurantId !== t.restaurant.id),
+  };
+}
 
 /**
- * Host picks how to settle (ST-04).
- *   together   → host pays everything
- *   equal      → everyone pays the same
- *   individual → each pays for what they ordered (+ their GST share)
- *   custom     → { custom: { memberId: amount } }
+ * Join with the code. If the tab is at another table of the same restaurant, your table
+ * switches to it, since everyone on a tab orders from its table.
  */
-export const requestSettlement = ({ mode, custom = {} }) =>
-  call(
-    () => {
-      const tab = currentTab();
-      if (!tab) throw apiError('No Group Tab to settle', 404);
-      if (tab.status === 'open') {
-        tab.status = 'closed';
-        tab.closedAt = new Date().toISOString();
-      }
-      const bill = billView();
-      const total = bill.group.totals.total;
-      const ratio = bill.group.subtotal ? total / bill.group.subtotal : 1;
-      const members = bill.tab.members;
-      let shares;
-      if (mode === 'together')
-        shares = [{ memberId: ME, name: 'You', you: true, amount: total, status: 'unpaid' }];
-      else
-        shares = members.map((m) => {
-          const amount =
-            mode === 'equal'
-              ? round2(total / members.length)
-              : mode === 'individual'
-                ? round2(m.spent * ratio)
-                : round2(Number(custom[m.id]) || 0);
-          return {
-            memberId: m.id,
-            name: m.name,
-            tone: m.tone,
-            you: m.you,
-            amount,
-            status: 'unpaid',
-          };
-        });
-      if (mode === 'custom') {
-        const assigned = shares.reduce((a, s) => a + s.amount, 0);
-        if (Math.abs(assigned - total) > 1)
-          throw apiError(`Amounts add up to ₹${assigned}, but the bill is ₹${total}`);
-      }
-      tab.settlement = { mode, total, shares, requestedAt: new Date().toISOString() };
-      save();
-      return tabView();
-    },
-    { method: 'post', url: '/dine/group-tab/settlement', data: { mode, custom } },
-  );
+export async function joinGroupTab(code) {
+  const preview = await lookupGroupTab(code);
+  if (preview.otherVenue)
+    throw apiError(
+      `This Group Tab is at ${preview.restaurantName}. Scan a table there to join it.`,
+    );
+  try {
+    const { groupTab } = await http.post(`${BASE}/join`, { code });
+    const dine = readDine();
+    if (dine && dine.tableId !== groupTab.table.id) {
+      writeDine({
+        ...dine,
+        tableId: groupTab.table.id,
+        tableNumber: groupTab.table.tableNumber,
+        table: tableLabel(groupTab.table.tableNumber),
+        section: groupTab.table.section || dine.section,
+      });
+    }
+    return view(groupTab);
+  } catch (err) {
+    if (err.status === 401) throw conflict('auth_required', 'Sign in to join a Group Tab');
+    if (err.status === 409 && /another Group Tab/.test(err.message))
+      throw conflict('on_other_tab', err.message);
+    throw err;
+  }
+}
 
-/* ---- Demo hooks (the screen index uses these to show states that depend on other people) ---- */
+/* ------------------------------------------------------------------ manage */
 
-/** The host of a tab you joined asks everyone to split equally (ST-09). */
-export const demoHostSplits = () =>
-  call(() => {
-    const tab = currentTab();
-    if (!tab || tab.role !== 'member')
-      throw apiError('Join a Group Tab first (Group Tab → Enter code)');
-    const bill = billView();
-    const total = bill.group.totals.total;
-    const members = bill.tab.members;
-    tab.status = 'closed';
-    tab.settlement = {
-      mode: 'equal',
-      total,
-      requestedAt: new Date().toISOString(),
-      shares: members.map((m, i) => ({
-        memberId: m.id,
-        name: m.name,
-        you: m.you,
-        amount: round2(total / members.length),
-        status: m.you ? 'unpaid' : i < 2 ? 'paid' : 'link-sent',
-      })),
-      requestedBy: tab.host.name.split(' ')[0],
-    };
-    save();
-    return tabView();
+const liveTab = async () => {
+  const tab = await getGroupTab();
+  if (!tab || tab.status === 'settled') throw apiError('No open Group Tab', 404);
+  return tab;
+};
+
+/** limit in rupees, or null for no limit. */
+export async function updateTabLimit(limit) {
+  const tab = await liveTab();
+  const { groupTab } = await http.patch(`${BASE}/${tab.id}`, {
+    limitInPaise: limit == null ? null : Math.round(limit * 100),
   });
+  return view(groupTab);
+}
 
-/** The host removes you from their tab (GT-13). */
-export const demoRemovedFromTab = () =>
-  call(() => {
-    const tab = currentTab();
-    if (!tab || tab.role !== 'member')
-      throw apiError('Join a Group Tab first (Group Tab → Enter code)');
-    db.demo.removedFromTab = true;
-    db.groupTab = null;
-    save();
-    return true;
-  });
+export async function removeMember(memberId) {
+  const tab = await liveTab();
+  const { groupTab } = await http.delete(`${BASE}/${tab.id}/members/${memberId}`);
+  return view(groupTab);
+}
 
-export const consumeRemovedNotice = () =>
-  call(() => {
-    const was = db.demo.removedFromTab;
-    db.demo.removedFromTab = false;
-    save();
-    return { removed: was, tabName: externalTab.name };
+/**
+ * Host: close a tab nobody has ordered on. With orders on it there's nothing to close —
+ * the tab is settled from the bill instead, so this returns the tab unchanged.
+ */
+export async function closeGroupTab() {
+  const tab = await liveTab();
+  if (tab.spent > 0) return tab;
+  await http.delete(`${BASE}/${tab.id}`);
+  writeLast(null);
+  return null;
+}
+
+/** Leave the tab you joined. The host closes theirs instead (see closeGroupTab). */
+export async function leaveGroupTab() {
+  const tab = await getGroupTab();
+  if (!tab) return null;
+  if (tab.status === 'settled') {
+    writeLast(null);
+    return null;
+  }
+  if (tab.isHost) return closeGroupTab();
+  await http.delete(`${BASE}/${tab.id}/members/${tab.you.id}`);
+  writeLast(null);
+  return null;
+}
+
+/** No notification channel yet: reminding means asking friends in person or by chat. */
+export async function remindMembers(memberId) {
+  return { reminded: memberId || 'all' };
+}
+
+/* --------------------------------------------------------------- settling */
+
+/**
+ * Host picks how to split. `custom` is { memberId: rupees }; it may be off by up to ₹1 from
+ * the bill (people type whole rupees), and the host's share takes up the difference.
+ */
+export async function requestSettlement({ mode, custom }) {
+  const tab = await liveTab();
+  let entries;
+  if (mode === 'custom') {
+    const total = Math.round(tab.billed * 100);
+    entries = Object.entries(custom || {}).map(([userId, v]) => ({
+      userId,
+      amountInPaise: Math.max(0, Math.round((Number(v) || 0) * 100)),
+    }));
+    const diff = total - entries.reduce((a, e) => a + e.amountInPaise, 0);
+    if (Math.abs(diff) > 100)
+      throw apiError(`The amounts must add up to ₹${tab.billed.toLocaleString('en-IN')}`);
+    const host = entries.find(
+      (e) => e.userId === tab.allMembers.find((m) => m.role === 'host')?.id,
+    );
+    if (host) host.amountInPaise = Math.max(0, host.amountInPaise + diff);
+  }
+  const { groupTab } = await http.post(`${BASE}/${tab.id}/settlement`, {
+    mode,
+    ...(entries ? { custom: entries } : {}),
   });
+  return view(groupTab);
+}
+
+/** Host takes the split back while nobody has paid: the tab opens for orders again. */
+export async function cancelSettlement() {
+  const tab = await liveTab();
+  const { groupTab } = await http.delete(`${BASE}/${tab.id}/settlement`);
+  return view(groupTab);
+}
+
+/** Host takes over everyone's unpaid shares. */
+export async function coverRest() {
+  const tab = await liveTab();
+  const { groupTab } = await http.post(`${BASE}/${tab.id}/cover`);
+  return view(groupTab);
+}
+
+const METHOD_LABEL = {
+  online: 'Online',
+  upi: 'UPI',
+  card: 'Card',
+  cash: 'Cash',
+  netbanking: 'Net Banking',
+  wallet: 'Wallet',
+};
+
+/**
+ * What a payment screen target costs:
+ *   group     → host pays the whole tab (asks for a "together" split first if needed)
+ *   share     → your own unpaid share
+ *   remaining → host: your share plus everyone else's unpaid ones
+ */
+export async function groupPaymentIntent(target) {
+  const tab = await liveTab();
+  const s = tab.settlement;
+  const mine = tab.myShares.reduce((a, x) => a + x.amount, 0);
+  let amount;
+  let note = null;
+  if (target.type === 'group') {
+    amount = s ? mine : tab.billed;
+    if (!s && tab.waitingOrders)
+      throw apiError(
+        'Some orders are still being prepared. You can pay once everything is served.',
+        409,
+      );
+  } else if (target.type === 'share') {
+    if (!mine) throw apiError('You have nothing left to pay on this tab', 409);
+    amount = mine;
+  } else {
+    const others = (s?.shares || []).filter((x) => !x.you && x.status === 'unpaid');
+    amount = mine + others.reduce((a, x) => a + x.amount, 0);
+    if (others.length)
+      note = `Includes ${others.length} unpaid ${others.length === 1 ? 'share' : 'shares'} you’re covering`;
+  }
+  return {
+    title: tab.name,
+    venue: tab.venue,
+    table: tab.table,
+    amount,
+    note,
+    items: tab.items,
+    members: tab.members.length,
+    totals: { subtotal: amount, total: amount, gst: 0 },
+    saving: 0,
+  };
+}
+
+/**
+ * Pay a Group Tab target. `method` is upi | card | netbanking | wallet (opens Razorpay on it)
+ * or 'table' (asks staff to come and collect; they mark it paid in the restaurant app).
+ */
+export async function payGroup(target, method, label) {
+  let tab = await liveTab();
+  if (target.type === 'group' && !tab.settlement)
+    tab = await requestSettlement({ mode: 'together' });
+  if (
+    target.type === 'remaining' &&
+    tab.settlement?.shares.some((x) => !x.you && x.status === 'unpaid')
+  )
+    tab = await coverRest();
+
+  const shares = tab.myShares;
+  const amount = shares.reduce((a, x) => a + x.amount, 0);
+  if (!shares.length) throw apiError('You have nothing left to pay on this tab', 409);
+
+  if (method === 'table') {
+    await requestService({
+      type: 'waiter',
+      note: `Group Tab "${tab.name}" — please collect ₹${amount.toLocaleString('en-IN')} at the table`,
+    });
+    return { requested: true, amount, method: label, at: new Date().toISOString() };
+  }
+
+  let last = tab;
+  for (const share of shares) {
+    const init = await http.post(`${BASE}/${tab.id}/shares/${share.id}/pay`);
+    const proof = await checkoutPayment(init, method);
+    const { groupTab } = await http.post(`${BASE}/payment/complete`, proof);
+    last = await view(groupTab);
+  }
+  return {
+    receiptId: last.code,
+    amount,
+    method: label,
+    at: new Date().toISOString(),
+    saving: 0,
+    settled: last.status === 'settled',
+    tab: last,
+  };
+}

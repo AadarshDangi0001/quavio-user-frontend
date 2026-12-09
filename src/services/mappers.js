@@ -267,7 +267,8 @@ export function toOrder(order, { bill = null, itemsById = {} } = {}) {
     subtotal,
     coupon: order.appliedCoupon ? { code: order.appliedCoupon.code, amount: discount } : null,
     total: bill ? rupees(bill.totalInPaise) : Math.max(0, subtotal - discount),
-    payMode: 'later',
+    payMode: order.groupTabId ? 'group' : 'later',
+    groupTabId: order.groupTabId ? String(order.groupTabId) : null,
     paid,
     paidVia: paid ? PAID_VIA[bill?.paymentMethod] || null : null,
     bill: bill

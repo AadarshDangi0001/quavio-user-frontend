@@ -36,7 +36,7 @@ import { notify } from '@/utils/notify';
 import { LimitPicker } from './StartTabPages';
 
 function shareTab(tab) {
-  const url = `https://quavio.app/t/${tab.code}`;
+  const url = `${window.location.origin}/group-tab/join?code=${tab.code}`;
   if (navigator.share)
     return navigator
       .share({ title: tab.name, text: `Join “${tab.name}” — code ${tab.code}`, url })
@@ -194,7 +194,7 @@ export default function ManageTabPage() {
         open ? (
           <div className="grid grid-cols-[1fr_1.6fr] gap-3">
             <Button variant="outline" onClick={() => setSheet(isHost ? 'close' : 'leave')}>
-              {isHost ? 'Close Tab' : 'Leave Tab'}
+              {isHost ? (tab.spent > 0 ? 'Settle Tab' : 'Close Tab') : 'Leave Tab'}
             </Button>
             <Button to="/menu">Continue Ordering</Button>
           </div>
@@ -324,7 +324,7 @@ export default function ManageTabPage() {
           </Card>
           {tab.removed.length > 0 && (
             <p className="mt-2 text-12 text-ink-3">
-              Removed: {tab.removed.map((m) => m.name).join(', ')} — their orders stay on the bill.
+              Removed: {tab.removed.map((m) => m.name).join(', ')}
             </p>
           )}
         </section>
@@ -369,8 +369,8 @@ export default function ManageTabPage() {
         onClose={() => setSheet(null)}
         icon={LogOut}
         centered={false}
-        title={`Close ${tab.name}?`}
-        confirmLabel="Close tab & View bill"
+        title={tab.spent > 0 ? `Settle ${tab.name}?` : `Close ${tab.name}?`}
+        confirmLabel={tab.spent > 0 ? 'Go to the bill' : 'Close tab'}
         cancelLabel="Keep tab open"
         loading={busy}
         extra={
@@ -382,12 +382,21 @@ export default function ManageTabPage() {
         }
         onConfirm={async () => {
           setBusy(true);
-          setTab(await closeGroupTab());
-          setBusy(false);
-          navigate('/bill', { replace: true });
+          try {
+            const next = await closeGroupTab();
+            setTab(next);
+            if (!next) notify(`${tab.name} closed`);
+            navigate(next ? '/bill' : '/menu', { replace: true });
+          } catch (err) {
+            notify(err.message, { tone: 'error' });
+          } finally {
+            setBusy(false);
+          }
         }}
       >
-        Once closed, no one can add items to this tab. You’ll settle the bill from Bills.
+        {tab.spent > 0
+          ? 'You settle the tab from Bills once all the food is served: pay it all, split it equally, by what each person ordered, or your own way. New orders pause while you settle.'
+          : 'Nobody has ordered yet, so the tab simply closes.'}
       </ConfirmSheet>
       <ConfirmSheet
         open={sheet === 'leave'}
@@ -399,14 +408,21 @@ export default function ManageTabPage() {
         loading={busy}
         onConfirm={async () => {
           setBusy(true);
-          await leaveGroupTab();
-          await refreshTab();
-          setBusy(false);
-          notify(`You left ${tab.name}`);
-          navigate('/menu', { replace: true });
+          try {
+            await leaveGroupTab();
+            await refreshTab();
+            notify(`You left ${tab.name}`);
+            navigate('/menu', { replace: true });
+          } catch (err) {
+            notify(err.message, { tone: 'error' });
+          } finally {
+            setBusy(false);
+          }
         }}
       >
-        Items you’ve already ordered stay on {tab.name}’s bill. You can keep ordering on your own.
+        {tab.you?.spent > 0
+          ? `You’ve ordered on ${tab.name}, so you can’t leave it — your orders are paid when ${tab.hostName.split(' ')[0]} settles.`
+          : `You haven’t ordered on ${tab.name} yet, so you can leave and order on your own.`}
       </ConfirmSheet>
     </Page>
   );

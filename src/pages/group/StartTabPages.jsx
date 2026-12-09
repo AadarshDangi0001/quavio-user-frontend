@@ -1,6 +1,6 @@
 import { Check, Clock, Copy, Gauge, Info, Link2, PartyPopper, Pencil, Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { InviteEmpty, MemberRow, TabConflictSheet } from '@/components/group/GroupTabParts';
 import { BackButton, Page, PageHeader } from '@/components/layout/Page';
@@ -315,9 +315,8 @@ export function TabActivePage() {
   const navigate = useNavigate();
   const { tab, venue } = useApp();
   if (!tab) return <Navigate to="/menu" replace />;
-  const link = `quavio.app/t/${tab.code}`;
   const share = async () => {
-    const url = `https://${link}`;
+    const url = `${window.location.origin}/group-tab/join?code=${tab.code}`;
     const text = `Join my Group Tab “${tab.name}” at ${venue?.name} — code ${tab.code}`;
     if (navigator.share) await navigator.share({ title: tab.name, text, url }).catch(() => {});
     else {
@@ -447,7 +446,10 @@ export function TabActivePage() {
 export function JoinTabPage() {
   const navigate = useNavigate();
   const { refreshTab, signedIn } = useApp();
-  const [code, setCode] = useState('');
+  const [params] = useSearchParams();
+  // Opened from an invite link (…/group-tab/join?code=123456): the code is filled in.
+  const linked = /^\d{6}$/.test(params.get('code') || '') ? params.get('code') : '';
+  const [code, setCode] = useState(linked);
   const [found, setFound] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -467,8 +469,14 @@ export function JoinTabPage() {
     }
   };
 
+  useEffect(() => {
+    if (!linked) return;
+    lookupGroupTab(linked).then(setFound, (err) => setError(err.message));
+  }, [linked]);
+
   const join = async () => {
-    if (!signedIn) return navigate(`/login?next=${encodeURIComponent('/group-tab/join')}`);
+    if (!signedIn)
+      return navigate(`/login?next=${encodeURIComponent(`/group-tab/join?code=${code}`)}`);
     setBusy(true);
     try {
       await joinGroupTab(code);
@@ -542,7 +550,7 @@ export function JoinTabPage() {
           open={link}
           onClose={() => setLink(false)}
           title="Paste invite link"
-          subtitle="Links look like quavio.app/t/482916"
+          subtitle="Paste the invite link or the 6-digit code"
         >
           <PasteLink
             onCode={(c) => {

@@ -243,13 +243,28 @@ export function TabConflictSheet({ open, code, onClose, onResolved }) {
   if (!tab) return null;
   const hosting = code === 'has_open_tab';
   const resolve = async () => {
+    // People ordered on it: it can't just be closed, it has to be settled.
+    if (tab.spent > 0 && (hosting || tab.you?.spent > 0)) {
+      notify(
+        hosting
+          ? `Settle ${tab.name} from Bills first`
+          : `You ordered on ${tab.name}, so you stay on it until the host settles`,
+        { tone: 'error' },
+      );
+      return onClose?.();
+    }
     setBusy(true);
-    if (hosting) await closeGroupTab();
-    await leaveGroupTab();
-    await refreshTab();
-    setBusy(false);
-    notify(hosting ? `${tab.name} closed` : `You left ${tab.name}`);
-    onResolved?.();
+    try {
+      if (hosting) await closeGroupTab();
+      else await leaveGroupTab();
+      await refreshTab();
+      notify(hosting ? `${tab.name} closed` : `You left ${tab.name}`);
+      onResolved?.();
+    } catch (err) {
+      notify(err.message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <Sheet

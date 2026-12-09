@@ -220,7 +220,7 @@ export function ShareBillSheet({ open, onClose, venue, table, count, amount }) {
 
 /**
  * Place order — C-04 (solo), ST-01 (Group Tab member), ST-02 / C-10 (Group Tab host).
- * Calls onPlace(choice) with 'group' | 'online' | 'later' | 'group-online'.
+ * Calls onPlace(choice) with 'group' (on a Group Tab) or 'later'.
  */
 export function PlaceOrderSheet({ open, onClose, tab, count, amount, cardApplied, onPlace }) {
   const role = tab && tab.status === 'open' ? (tab.isHost ? 'host' : 'member') : 'solo';
@@ -272,42 +272,19 @@ export function PlaceOrderSheet({ open, onClose, tab, count, amount, cardApplied
         <span className="font-semibold">{money(amount, { decimals: amount % 1 !== 0 })}</span>
       </div>
       <div className="mt-4 flex flex-col gap-3">
-        {role === 'member' && (
+        {role !== 'solo' ? (
           <OptionCard
             icon={Users}
             title="Add order to group tab"
             badge="Group Tab"
-            checked={choice === 'group'}
+            checked
             onSelect={() => setChoice('group')}
             name="place"
           >
-            {tab.name} · {tab.hostName.split(' ')[0]} (host) settles the tab. You can’t pay this
-            bill yourself.
+            {role === 'host'
+              ? `Everything ordered at this table goes on ${tab.name}. You settle it from Bills once the food is served.`
+              : `${tab.name} · ${tab.hostName.split(' ')[0]} (host) settles the tab. You can’t pay this order on its own.`}
           </OptionCard>
-        )}
-        {role === 'host' ? (
-          <>
-            <OptionCard
-              icon={Wallet}
-              title="Pay for group tab online"
-              checked={choice === 'group-online'}
-              onSelect={() => setChoice('group-online')}
-              name="place"
-            >
-              Pay everyone’s orders so far {money(tab.spent + amount)} + taxes. New orders are added
-              to the tab.
-            </OptionCard>
-            <OptionCard
-              icon={Clock}
-              title="Pay for group tab later"
-              badge="Most used"
-              checked={choice === 'group'}
-              onSelect={() => setChoice('group')}
-              name="place"
-            >
-              Keep the tab open and settle everything when you close it.
-            </OptionCard>
-          </>
         ) : (
           <OptionCard
             icon={Clock}
@@ -316,15 +293,15 @@ export function PlaceOrderSheet({ open, onClose, tab, count, amount, cardApplied
             onSelect={() => setChoice('later')}
             name="place"
           >
-            {role === 'solo'
-              ? 'Your bill is ready once your food is served. Pay online or at the counter from the Bill tab.'
-              : 'Pay for your own order at the end of your meal.'}
+            Your bill is ready once your food is served. Pay online or at the counter from the Bill
+            tab.
           </OptionCard>
         )}
       </div>
       {tab?.status === 'closed' && (
         <p className="mt-3 flex items-center gap-1.5 text-12 text-ink-2">
-          <Info size={13} /> {tab.name} is closed, so this order is just yours.
+          <Info size={13} /> {tab.name} is being settled, so new orders are paused until the host
+          cancels the split.
         </p>
       )}
     </Sheet>

@@ -19,15 +19,25 @@ import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import { useTicker } from '@/hooks/useCountdown';
 import { getBill } from '@/services/bills';
-import { remindMembers } from '@/services/groupTab';
+import { coverRest } from '@/services/groupTab';
 import { money, time } from '@/utils/format';
 import { notify } from '@/utils/notify';
 
 const STATUS = {
-  paid: (s) => `Paid · ${s.method || 'UPI'} · ${time(s.paidAt).toLowerCase()}`,
-  'link-sent': () => 'Link sent · waiting',
-  unpaid: (s) => (s.you ? 'Your share' : 'Not requested yet'),
+  paid: (s) => `Paid · ${s.method || 'Online'} · ${time(s.paidAt).toLowerCase()}`,
+  covered: () => 'Covered by the host',
+  unpaid: (s) => (s.you ? 'Your share' : 'Waiting to pay'),
 };
+
+/** Ask someone (or everyone) to pay, through the phone's share sheet. */
+async function askToPay(tab, share) {
+  const text = share
+    ? `Hi ${share.name.split(' ')[0]}, please pay your ${money(share.amount)} share of "${tab.name}" — open Bills in Quavio at the table.`
+    : `Please pay your share of "${tab.name}" — open Bills in Quavio at the table.`;
+  if (navigator.share) return navigator.share({ title: tab.name, text }).catch(() => {});
+  await navigator.clipboard?.writeText(text);
+  notify('Message copied — paste it in your group chat');
+}
 
 /** ST-05 · Split equally — track payments (host). */
 export function SplitTrackingPage() {
@@ -50,19 +60,22 @@ export function SplitTrackingPage() {
   if (!bill) return <Skeleton className="m-6 h-80" />;
   if (!st || st.mode === 'together') return <Navigate to="/bill" replace />;
 
-  const paid = st.shares.filter((s) => s.status === 'paid');
-  const collected = paid.reduce((a, s) => a + s.amount, 0);
-  const left = st.shares.filter((s) => s.status !== 'paid');
-  const remaining = st.total - collected;
-  const mine = st.shares.find((s) => s.you);
+  // Covered shares were moved to the host's own share, so they don't count twice.
+  const shares = st.shares.filter((s) => s.status !== 'covered');
+  const paid = shares.filter((s) => s.status === 'paid');
+  const collected = st.paid;
+  const left = shares.filter((s) => s.status === 'unpaid');
+  const othersLeft = left.filter((s) => !s.you);
+  const remaining = st.remaining;
+  const mine = bill.tab.myShares.reduce((a, s) => a + s.amount, 0);
 
-  const share = async () => {
-    const url = `https://quavio.app/b/${bill.tab.code}`;
-    if (navigator.share)
-      await navigator.share({ title: `${bill.tab.name} bill`, url }).catch(() => {});
-    else {
-      navigator.clipboard?.writeText(url);
-      notify('Payment link copied');
+  const cover = async () => {
+    try {
+      await coverRest();
+      await refreshTab();
+      navigate('/payment?type=share');
+    } catch (err) {
+      notify(err.message, { tone: 'error' });
     }
   };
 
@@ -73,21 +86,18 @@ export function SplitTrackingPage() {
           <Button
             variant="outline"
             icon={Bell}
-            disabled={!left.length}
-            onClick={async () => {
-              await remindMembers();
-              notify(`Reminded ${left.length} ${left.length === 1 ? 'person' : 'people'}`);
-            }}
+            disabled={!othersLeft.length}
+            onClick={() => askToPay(bill.tab)}
           >
             Remind all
           </Button>
-          {mine && mine.status !== 'paid' ? (
+          {mine > 0 ? (
             <Button onClick={() => navigate('/payment?type=share')}>
-              Pay my share {money(mine.amount)}
+              Pay my share {money(mine)}
             </Button>
           ) : (
-            <Button onClick={() => navigate('/payment?type=remaining')} disabled={!left.length}>
-              Pay remaining {money(remaining)}
+            <Button onClick={cover} disabled={!othersLeft.length}>
+              Cover the rest {money(remaining)}
             </Button>
           )}
         </div>
@@ -96,9 +106,9 @@ export function SplitTrackingPage() {
       <PageHeader title="Split Bill" fallback="/bill" />
       <div className="flex flex-col gap-4 px-4">
         <Card className="flex items-center gap-5 p-5 shadow-card">
-          <Ring value={paid.length / st.shares.length} size={84} stroke={7}>
+          <Ring value={paid.length / (shares.length || 1)} size={84} stroke={7}>
             <span className="text-20 font-semibold">
-              {paid.length}/{st.shares.length}
+              {paid.length}/{shares.length}
             </span>
           </Ring>
           <span>
@@ -117,7 +127,7 @@ export function SplitTrackingPage() {
         </Card>
         <Card className="divide-y divide-line px-4">
           {st.shares.map((s) => (
-            <div key={s.memberId} className="flex items-center gap-3 py-3.5">
+            <div key={s.id} className="flex items-center gap-3 py-3.5">
               <Avatar name={s.name} tone={s.tone || (s.you ? 'brand' : 'mint')} size={40} />
               <span className="min-w-0 flex-1">
                 <span className="block text-16 font-medium">
@@ -131,15 +141,14 @@ export function SplitTrackingPage() {
                   <Badge tone="green" icon={Check}>
                     Paid
                   </Badge>
+                ) : s.status === 'covered' ? (
+                  <Badge tone="mint">Covered</Badge>
                 ) : s.you ? (
                   <Badge tone="red">Unpaid</Badge>
                 ) : (
                   <button
                     type="button"
-                    onClick={async () => {
-                      await remindMembers(s.memberId);
-                      notify(`Reminder sent to ${s.name}`);
-                    }}
+                    onClick={() => askToPay(bill.tab, s)}
                     className="inline-flex h-[22px] items-center gap-1 rounded-6 bg-cream px-2 text-11 font-semibold text-cream-ink"
                   >
                     <Bell size={11} /> Remind
@@ -149,23 +158,13 @@ export function SplitTrackingPage() {
             </div>
           ))}
         </Card>
-        <div className="flex items-center gap-3 rounded-16 bg-mint-2 p-4">
-          <Link2 size={20} className="text-brand" aria-hidden />
-          <span className="flex-1">
-            <span className="block text-15 font-semibold">Share bill to collect</span>
-            <span className="text-12 text-ink-2">
-              Anyone with the link can pay their share even without the app.
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={share}
-            aria-label="Share payment link"
-            className="flex size-10 items-center justify-center rounded-full bg-brand text-white"
-          >
-            <Share2 size={18} />
-          </button>
-        </div>
+        {othersLeft.length > 0 && (
+          <p className="flex items-center gap-2 rounded-16 bg-mint-2 p-4 text-13 text-ink-1">
+            <Link2 size={18} className="shrink-0 text-brand" aria-hidden />
+            Friends pay from Bills in their own Quavio app, or staff can collect at the table. If
+            someone leaves without paying, you can cover the rest.
+          </p>
+        )}
         <p className="flex items-center gap-2 text-12 text-ink-3">
           <Info size={14} /> The tab closes automatically once everyone has paid.
         </p>
@@ -204,14 +203,14 @@ export function SettledPage() {
           <span>
             <span className="text-17 block text-16 font-semibold">{bill.venue.name}</span>
             <span className="text-12 text-ink-2">
-              Table {bill.table} · Bill #QV-{bill.tab.code.slice(0, 5)}
+              Table {bill.tab.table || bill.table} · {bill.tab.members.length} people
             </span>
           </span>
         </div>
         <div className="mt-4 flex flex-col gap-3">
           <KeyValue label="Members" value={bill.tab.members.length} />
           <KeyValue label="Item total" value={money(t.subtotal)} />
-          <KeyValue label="GST (5%)" value={money(t.gst)} />
+          {t.gst > 0 && <KeyValue label={`GST (${t.gstRate}%)`} value={money(t.gst)} />}
           {t.card && (
             <KeyValue label="Quavio Spark card" value={money(-t.card.amount)} tone="green" />
           )}

@@ -47,7 +47,7 @@ import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import { useTicker } from '@/hooks/useCountdown';
 import { getBill, requestCounterPayment, setBillMethod, toggleBillCard } from '@/services/bills';
-import { requestSettlement } from '@/services/groupTab';
+import { cancelSettlement, requestSettlement } from '@/services/groupTab';
 import { date, money, time } from '@/utils/format';
 import { notify } from '@/utils/notify';
 
@@ -74,11 +74,11 @@ export function SettleSheet({ open, onClose, bill, onDone }) {
     if (mode === 'custom' && step === 'pick') return setStep('custom');
     setBusy(true);
     try {
+      await requestSettlement({ mode, custom: mode === 'custom' ? custom : undefined });
       if (mode === 'together') {
         onClose();
         return onDone('pay');
       }
-      await requestSettlement({ mode, custom: mode === 'custom' ? custom : undefined });
       notify(mode === 'equal' ? `Asked everyone for ${m2(each)}` : 'Payment requests sent');
       onClose();
       onDone('split');
@@ -327,6 +327,66 @@ function AllPaid({ bill }) {
   );
 }
 
+/** Host: settle the tab, pay a "together" split, track a split, or change the split. */
+function HostSettleActions({ bill, reload, onSettle }) {
+  const navigate = useNavigate();
+  const { refreshTab } = useApp();
+  const [busy, setBusy] = useState(false);
+  const tab = bill.tab;
+  const st = bill.settlement;
+  const nobodyPaid = st && st.shares.every((s) => s.status === 'unpaid');
+
+  const changeSplit = async () => {
+    setBusy(true);
+    try {
+      await cancelSettlement();
+      await Promise.all([reload(), refreshTab()]);
+      notify(`${tab.name} is open again`);
+    } catch (err) {
+      notify(err.message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!st && tab.waitingOrders > 0)
+    return (
+      <Note tone="sand">
+        {tab.waitingOrders === 1 ? '1 order is' : `${tab.waitingOrders} orders are`} still being
+        prepared. You can settle {tab.name} once everything is served.
+      </Note>
+    );
+
+  return (
+    <>
+      {!st ? (
+        <Button block size="lg" onClick={onSettle}>
+          Settle {m2(bill.group.totals.total)}
+        </Button>
+      ) : st.mode === 'together' ? (
+        <Button block size="lg" onClick={() => navigate('/payment?type=group')}>
+          Pay {m2(tab.myShares.reduce((a, s) => a + s.amount, 0))}
+        </Button>
+      ) : (
+        <Button block size="lg" iconRight={ChevronRight} onClick={() => navigate('/bill/split')}>
+          Track split payments
+        </Button>
+      )}
+      {nobodyPaid ? (
+        <Button block variant="ghost" loading={busy} onClick={changeSplit}>
+          Change how to split · reopen the tab
+        </Button>
+      ) : (
+        !st && (
+          <p className="-mt-2 text-center text-12 text-ink-3">
+            Pay together, split equally, individually or a custom split
+          </p>
+        )
+      )}
+    </>
+  );
+}
+
 /** ST-03 group bill (host) — or the read-only version for members. */
 function GroupBill({ bill, reload, onSettle }) {
   const navigate = useNavigate();
@@ -363,25 +423,7 @@ function GroupBill({ bill, reload, onSettle }) {
       )}
       <BillSummary totals={bill.group.totals} />
       {tab.isHost ? (
-        <>
-          {bill.settlement && bill.settlement.mode !== 'together' ? (
-            <Button
-              block
-              size="lg"
-              iconRight={ChevronRight}
-              onClick={() => navigate('/bill/split')}
-            >
-              Track split payments
-            </Button>
-          ) : (
-            <Button block size="lg" onClick={onSettle}>
-              Pay {m2(bill.group.totals.total)}
-            </Button>
-          )}
-          <p className="-mt-2 text-center text-12 text-ink-3">
-            Pay together, split equally, individually or a custom split
-          </p>
-        </>
+        <HostSettleActions bill={bill} reload={reload} onSettle={onSettle} />
       ) : (
         <Note tone="sand">
           You can only pay your own share. {tab.hostName.split(' ')[0]} (host) settles the group
@@ -412,7 +454,7 @@ function MyBill({ bill, onGroup }) {
                 {bill.settlement.mode === 'equal' ? 'equally' : ''}
               </span>
               <span className="text-12 text-ink-2">
-                {money(bill.settlement.total)} ÷ {bill.settlement.shares.length} people · requested{' '}
+                {money(bill.settlement.total)} · {bill.settlement.shares.length} shares · requested{' '}
                 {time(bill.settlement.requestedAt)}
               </span>
             </span>
@@ -452,6 +494,10 @@ function MyBill({ bill, onGroup }) {
         {share.status === 'paid' ? (
           <Note icon={Check} tone="mint">
             You paid your share via {share.method}. Thanks!
+          </Note>
+        ) : share.status === 'covered' ? (
+          <Note icon={Check} tone="mint">
+            {tab.hostName.split(' ')[0]} covered your share. You don’t need to pay.
           </Note>
         ) : (
           <div className="grid grid-cols-[1fr_1.6fr] gap-3">
@@ -608,7 +654,7 @@ function Bill() {
         )}
         {grouped && bill.tab.status === 'open' && bill.tab.isHost && (
           <p className="flex items-center justify-center gap-1.5 text-12 text-ink-3">
-            <Info size={13} /> Paying closes {bill.tab.name} — no new orders after that.
+            <Info size={13} /> Settling pauses new orders on {bill.tab.name}.
           </p>
         )}
       </div>

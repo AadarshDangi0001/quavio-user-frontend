@@ -44,15 +44,6 @@ function useTarget() {
   return { type, ...(orderId ? { orderId } : {}) };
 }
 
-const BANKS = [
-  'HDFC Bank',
-  'ICICI Bank',
-  'State Bank of India',
-  'Axis Bank',
-  'Kotak Mahindra Bank',
-];
-const WALLETS = ['Amazon Pay', 'Paytm Wallet', 'Mobikwik'];
-
 /** A selectable payment row (saved method / UPI app / more options). */
 function MethodRow({ icon, title, sub, selected, onSelect, chevron, badge }) {
   return (
@@ -114,9 +105,6 @@ export function PaymentPage() {
   } = useApi(() => getPaymentIntent(target), [JSON.stringify(target)]);
   const { data: saved } = useApi(() => getPaymentMethods(), []);
   const [method, setMethod] = useState(null);
-  const [sheet, setSheet] = useState(null);
-  const [upiId, setUpiId] = useState('');
-  const [extra, setExtra] = useState('');
   const [busy, setBusy] = useState(false);
   const isGroup = ['group', 'remaining', 'share'].includes(target.type);
   const chosen =
@@ -133,25 +121,23 @@ export function PaymentPage() {
           ? 'card'
           : 'upi'
         : chosen.split(':')[0];
-      await new Promise((r) => setTimeout(r, 900));
       const res = await pay(target, kind);
       await Promise.all([refreshTab(), refreshCart()]);
-      if (isGroup)
-        navigate(
-          target.type === 'share' ? (tab?.isHost ? '/bill/split' : '/bill') : '/group-tab/settled',
-          {
-            replace: true,
-            state: res,
-          },
-        );
-      else
+      if (res.requested) {
+        notify(`Staff will come to collect ${m2(res.amount)}`);
+        return navigate(tab?.isHost ? '/bill/split' : '/bill', { replace: true });
+      }
+      if (isGroup) {
+        if (res.settled) navigate('/group-tab/settled', { replace: true, state: res });
+        else navigate(tab?.isHost ? '/bill/split' : '/bill', { replace: true, state: res });
+        notify(`Paid ${m2(res.amount)}`);
+      } else
         navigate('/payment/success', {
           replace: true,
           state: { ...res, type: target.type, orderId: target.orderId },
         });
-      if (target.type === 'share') notify(`Paid your share · ${m2(res.amount)}`);
     } catch (err) {
-      notify(err.message, { tone: 'error' });
+      if (!err.cancelled) notify(err.message, { tone: 'error' });
       setBusy(false);
     }
   };
@@ -305,31 +291,22 @@ export function PaymentPage() {
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={() => setSheet('upi')}
-                className="text-center text-14 text-brand underline"
-              >
-                {chosen === 'upi:id' && upiId ? `Paying with ${upiId}` : 'Or enter UPI ID'}
-              </button>
             </section>
             <section className="flex flex-col gap-3">
               <h2 className="t-overline text-15 text-brand">More options</h2>
               <MethodRow
                 icon={<CreditCard size={20} />}
                 title="Credit / Debit Card"
-                sub={chosen === 'card' && extra ? extra : 'Add new Visa, Mastercard, RuPay'}
-                chevron={chosen !== 'card'}
+                sub="Visa, Mastercard, RuPay · enter details securely on Razorpay"
                 selected={chosen === 'card'}
-                onSelect={() => setSheet('card')}
+                onSelect={() => setMethod('card')}
               />
               <MethodRow
                 icon={<Landmark size={20} />}
                 title="Net Banking"
-                sub={chosen === 'netbanking' ? extra : 'All Indian major banks supported'}
-                chevron={chosen !== 'netbanking'}
+                sub="All major Indian banks"
                 selected={chosen === 'netbanking'}
-                onSelect={() => setSheet('bank')}
+                onSelect={() => setMethod('netbanking')}
               />
               <MethodRow
                 icon={<Store size={20} />}
@@ -341,10 +318,9 @@ export function PaymentPage() {
               <MethodRow
                 icon={<Wallet size={20} />}
                 title="Wallets"
-                sub={chosen === 'wallet' ? extra : 'Amazon Pay, Paytm, Mobikwik'}
-                chevron={chosen !== 'wallet'}
+                sub="Amazon Pay, Paytm, Mobikwik and more"
                 selected={chosen === 'wallet'}
-                onSelect={() => setSheet('wallet')}
+                onSelect={() => setMethod('wallet')}
               />
             </section>
           </>
@@ -353,57 +329,6 @@ export function PaymentPage() {
           <Lock size={13} /> Payments are encrypted and secure
         </p>
       </div>
-
-      <Sheet
-        open={sheet === 'upi'}
-        onClose={() => setSheet(null)}
-        title="Enter UPI ID"
-        footer={
-          <Button
-            block
-            disabled={!/^[\w.-]+@\w+$/.test(upiId)}
-            onClick={() => (setMethod('upi:id'), setSheet(null))}
-          >
-            Use this UPI ID
-          </Button>
-        }
-      >
-        <TextField
-          label="UPI ID"
-          placeholder="name@okaxis"
-          value={upiId}
-          onChange={(e) => setUpiId(e.target.value.trim())}
-          autoFocus
-          hint="We’ll send a collect request to your UPI app."
-        />
-      </Sheet>
-      <CardSheet
-        open={sheet === 'card'}
-        onClose={() => setSheet(null)}
-        onUse={(label) => (setMethod('card'), setExtra(label), setSheet(null))}
-      />
-      <Sheet
-        open={sheet === 'bank' || sheet === 'wallet'}
-        onClose={() => setSheet(null)}
-        title={sheet === 'bank' ? 'Net Banking' : 'Wallets'}
-      >
-        <div className="flex flex-col divide-y divide-line">
-          {(sheet === 'bank' ? BANKS : WALLETS).map((b) => (
-            <button
-              key={b}
-              type="button"
-              onClick={() => (
-                setMethod(sheet === 'bank' ? 'netbanking' : 'wallet'),
-                setExtra(b),
-                setSheet(null)
-              )}
-              className="flex items-center justify-between py-3.5 text-left text-15"
-            >
-              {b} <ChevronRight size={16} className="text-ink-3" />
-            </button>
-          ))}
-        </div>
-      </Sheet>
     </Page>
   );
 }
