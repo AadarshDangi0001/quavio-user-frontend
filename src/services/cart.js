@@ -1,10 +1,8 @@
 import { http } from '@/api/client';
-import { db } from '@/mocks/db';
-import { cardView } from '@/mocks/dine';
 
 import { toOrder, totalsFor } from './mappers';
 import { itemsById, loadMenu } from './menu';
-import { apiError, call, nextId } from './request';
+import { apiError, nextId } from './request';
 import { readDine, touchDine } from './session';
 import { getVenue } from './venue';
 
@@ -69,7 +67,6 @@ async function cartView(cart = readCart()) {
   return {
     lines: cart.lines,
     count: cart.lines.reduce((a, l) => a + l.qty, 0),
-    card: null,
     ...totalsFor(subtotal, coupon, cart.lines.length ? await gstRate() : 0),
     suggestions: cart.lines.length ? await suggestionsFor(cart.lines) : [],
   };
@@ -149,16 +146,6 @@ export async function removeCoupon() {
   cart.coupon = null;
   return cartView(writeCart(cart));
 }
-
-/* Quavio Cards have no backend yet: they can be browsed, but not applied to a real bill. */
-export const getRedeemableCards = () =>
-  call(() =>
-    db.cards
-      .filter((c) => c.venueId === db.dine?.venueId)
-      .map((c) => ({ ...cardView(c), eligible: false })),
-  );
-export const applyCard = () => cartView();
-export const removeCard = () => cartView();
 
 /**
  * Send the cart to the kitchen (POST /public/orders). Needs sign-in.

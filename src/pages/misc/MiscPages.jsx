@@ -20,10 +20,6 @@ const DOCS = {
         'Group Tabs',
         'The host of a Group Tab is responsible for settling the tab. Spending limits are applied at the time each order is placed.',
       ],
-      [
-        'Quavio Cards',
-        'Cards are issued by restaurants, are valid only at the issuing venue, and can’t be exchanged for cash.',
-      ],
     ],
   },
   privacy: {

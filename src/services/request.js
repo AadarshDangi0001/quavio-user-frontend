@@ -6,7 +6,7 @@ const clone = (v) => (v === undefined ? v : structuredClone(v));
 /**
  * Runs a dummy-data handler against the in-memory DB in src/mocks.
  *
- * Only the features that have no backend yet use this (Group Tab, Quavio Cards, addresses,
+ * Only the features that have no backend yet use this (Group Tab, addresses,
  * saved payment methods, favourites/usuals, notifications). Everything else calls the real
  * API through `http` in '@/api/client'. The second argument is the API call it will become.
  */

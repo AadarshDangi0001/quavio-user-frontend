@@ -1,4 +1,4 @@
-import { Check, ChefHat, ReceiptText, Store, Tag as TagIcon, Zap } from 'lucide-react';
+import { ChefHat, ReceiptText, Store, Tag as TagIcon } from 'lucide-react';
 
 import { PayLogo, UpiApps } from '@/components/brand/PaymentIcons';
 import { Avatar, Badge, Card, Divider, Img, KeyValue, RadioDot, VegMark } from '@/components/ui';
@@ -106,38 +106,7 @@ export function MemberItems({ members }) {
   );
 }
 
-/** "Apply this Gift Card — it's eligible" dashed banner. */
-export function GiftCardBanner({ card, applied, onToggle }) {
-  if (!card) return null;
-  return (
-    <div className="flex items-center gap-3 rounded-14 border-[1.5px] border-dashed border-brand bg-mint-2 p-3">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-10 bg-gradient-to-br from-[#f97316] to-[#dc2626] text-white">
-        <Zap size={18} aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-13 font-semibold text-brand">
-          Apply this Gift Card — it’s eligible
-        </span>
-        <span className="block text-11 text-ink-2">
-          {card.label} · {card.title} {card.subtitle}
-        </span>
-      </span>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-pressed={applied}
-        className={cn(
-          'flex h-7 items-center gap-1 rounded-full px-3 text-12 font-semibold',
-          applied ? 'bg-brand text-white' : 'border border-brand bg-white text-brand',
-        )}
-      >
-        {applied && <Check size={12} strokeWidth={3} />} {applied ? 'Applied' : 'Apply'}
-      </button>
-    </div>
-  );
-}
-
-/** Subtotal → coupon → card → CGST/SGST → Grand Total. */
+/** Subtotal → coupon → CGST/SGST → Grand Total. */
 export function BillSummary({ totals, rows = [], title = 'Bill Summary', className }) {
   return (
     <Card className={cn('p-4', className)}>
@@ -158,9 +127,6 @@ export function BillSummary({ totals, rows = [], title = 'Bill Summary', classNa
             value={m2(-totals.coupon.amount)}
             tone="green"
           />
-        )}
-        {totals.card && (
-          <KeyValue label="Quavio Card" value={m2(-totals.card.amount)} tone="green" />
         )}
         {totals.gst > 0 && (
           <>

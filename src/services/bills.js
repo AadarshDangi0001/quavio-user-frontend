@@ -15,7 +15,7 @@ import { getVenue, requestService } from './venue';
  *   orders    → GET /public/orders/my       (a bill is generated when staff mark it served)
  *   pay       → POST /public/orders/payment/initiate → Razorpay Checkout → /complete
  *   group tab → services/groupTab.js (/public/group-tabs)
- * "Pay for another table" and Quavio Cards have no backend yet and still use the dummy data
+ * "Pay for another table" has no backend yet and still uses the dummy data
  * in src/mocks.
  */
 
@@ -140,8 +140,6 @@ export async function getBill() {
     settlement: tab?.settlement || null,
     group,
     coupon: totals.coupon?.code || null,
-    card: null,
-    eligibleCard: null,
     own: {
       lines: ownLines,
       orders: live,
@@ -173,9 +171,6 @@ export async function setBillMethod(method) {
   save();
   return getBill();
 }
-
-/** Quavio Cards can't be applied to a real bill yet. */
-export const toggleBillCard = () => getBill();
 
 /** "Pay for another table": no backend yet, uses the dummy tables. */
 export const addTableToBill = (table) =>

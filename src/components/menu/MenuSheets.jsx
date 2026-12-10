@@ -224,10 +224,16 @@ export function RequestServiceSheet({ open, onClose }) {
   const [note, setNote] = useState('');
   const [sent, setSent] = useState(null);
   const [busy, setBusy] = useState(null);
+  // The tile tapped but not sent yet: staff are only called after "Yes, send".
+  const [pending, setPending] = useState(null);
+  const close = () => {
+    setPending(null);
+    onClose();
+  };
   const send = async (type, text) => {
     if (!signedIn) {
       notify('Sign in to call the staff to your table');
-      onClose();
+      close();
       return navigate(`/login?next=${encodeURIComponent('/menu')}`);
     }
     setBusy(type);
@@ -235,6 +241,7 @@ export function RequestServiceSheet({ open, onClose }) {
       const req = await requestService({ type, note: text });
       setSent(req);
       setNote('');
+      setPending(null);
       notify(
         `${SERVICE_TYPES.find((s) => s.id === type)?.title || 'Request'} sent · your waiter is on the way`,
       );
@@ -245,7 +252,7 @@ export function RequestServiceSheet({ open, onClose }) {
     }
   };
   return (
-    <Sheet open={open} onClose={onClose} label="Request Service">
+    <Sheet open={open} onClose={close} label="Request Service">
       <h2 className="text-28 text-ink-1">Request Service</h2>
       <p className="mt-1 text-15 text-ink-2">How can we help you?</p>
       <span className="mt-3 inline-flex h-7 items-center rounded-full border border-brand bg-mint px-3 text-13 font-semibold text-brand">
@@ -255,17 +262,26 @@ export function RequestServiceSheet({ open, onClose }) {
         {(types || SERVICE_TYPES).map((s) => {
           const Icon = SERVICE_ICONS[s.id];
           const done = sent?.type === s.id;
+          const picked = pending === s.id;
           return (
             <button
               key={s.id}
               type="button"
-              onClick={() =>
-                s.id === 'other' ? document.getElementById('service-note')?.focus() : send(s.id)
-              }
+              onClick={() => {
+                if (s.id === 'other') {
+                  setPending(null);
+                  document.getElementById('service-note')?.focus();
+                } else setPending(picked ? null : s.id);
+              }}
+              aria-pressed={picked}
               disabled={busy === s.id}
               className={cn(
                 'flex flex-col items-start gap-2 rounded-16 border p-4 text-left transition-colors',
-                done ? 'border-brand bg-mint-2' : 'border-line hover:border-brand/40',
+                picked
+                  ? 'border-[1.5px] border-brand bg-white ring-2 ring-brand/15'
+                  : done
+                    ? 'border-brand bg-mint-2'
+                    : 'border-line hover:border-brand/40',
               )}
             >
               <span className="flex size-9 items-center justify-center rounded-full bg-mint text-brand">
@@ -277,6 +293,26 @@ export function RequestServiceSheet({ open, onClose }) {
           );
         })}
       </div>
+      {pending && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm request"
+          className="mt-4 rounded-16 border border-brand/40 bg-mint-2 p-4"
+        >
+          <p className="text-15 font-medium text-ink-1">
+            Send “{(types || SERVICE_TYPES).find((x) => x.id === pending)?.title}” to Table {table}?
+          </p>
+          <p className="mt-0.5 text-13 text-ink-2">A staff member will be notified right away.</p>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <Button variant="outline" size="sm" onClick={() => setPending(null)}>
+              Cancel
+            </Button>
+            <Button size="sm" loading={busy === pending} onClick={() => send(pending)}>
+              Yes, send
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="mt-6 border-t border-line pt-5">
         <h3 className="text-15 font-semibold text-brand">Need Something Else?</h3>
         <form

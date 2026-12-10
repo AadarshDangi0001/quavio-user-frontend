@@ -467,14 +467,6 @@ export function ReceiptPage() {
                   className="text-13"
                 />
               )}
-              {r.card && (
-                <KeyValue
-                  label="Quavio Card"
-                  value={m2(-r.card.amount)}
-                  tone="green"
-                  className="text-13"
-                />
-              )}
               {r.taxes > 0 && (
                 <KeyValue
                   label={`GST${r.gstRate ? ` (${r.gstRate}%)` : ''}`}

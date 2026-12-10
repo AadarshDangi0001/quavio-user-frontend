@@ -211,9 +211,6 @@ export function SettledPage() {
           <KeyValue label="Members" value={bill.tab.members.length} />
           <KeyValue label="Item total" value={money(t.subtotal)} />
           {t.gst > 0 && <KeyValue label={`GST (${t.gstRate}%)`} value={money(t.gst)} />}
-          {t.card && (
-            <KeyValue label="Quavio Spark card" value={money(-t.card.amount)} tone="green" />
-          )}
           {t.coupon && (
             <KeyValue label={t.coupon.code} value={money(-t.coupon.amount)} tone="green" />
           )}
@@ -221,14 +218,13 @@ export function SettledPage() {
           <KeyValue label="Total paid" value={money(t.total)} strong className="text-18" />
         </div>
       </Card>
-      {(t.card || t.coupon) && (
+      {t.coupon && (
         <p className="mt-3 flex items-center gap-3 rounded-14 bg-cream px-4 py-3 text-14 text-cream-ink">
           <PiggyBank size={20} aria-hidden />
           <span>
             <span className="block font-medium">
-              You saved {money((t.card?.amount || 0) + (t.coupon?.amount || 0))} on this bill
+              You saved {money(t.coupon.amount)} on this bill
             </span>
-            <span className="text-12">Total saved with Quavio: {money(1340)}</span>
           </span>
         </p>
       )}

@@ -22,7 +22,7 @@ export default function RequireAuth({ children, title = 'Profile' }) {
           <Button to={`/login?next=${encodeURIComponent(pathname)}`}>Sign in with mobile</Button>
         }
       >
-        Save your favourites, usuals, receipts and Quavio Cards across every restaurant.
+        Save your favourites, usuals and receipts across every restaurant.
       </EmptyState>
     </Page>
   );

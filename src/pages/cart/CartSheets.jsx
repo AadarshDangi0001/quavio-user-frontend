@@ -2,10 +2,9 @@ import { Clock, Copy, Info, Share2, ShoppingBag, Trash2, Users, Wallet } from 'l
 import { useState } from 'react';
 
 import { OptionCard } from '@/components/bill/BillParts';
-import { RedeemRow } from '@/components/cards/CardParts';
 import { Button, ConfirmSheet, Note, Sheet, Switch, TextField, VenueLogo } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { applyCard, applyCoupon, getRedeemableCards, shareBill } from '@/services/cart';
+import { applyCoupon, shareBill } from '@/services/cart';
 import { money, pluralize, time } from '@/utils/format';
 import { notify } from '@/utils/notify';
 
@@ -30,56 +29,6 @@ export function DeleteCartSheet({ open, onClose, count, onConfirm }) {
     >
       All {pluralize(count, 'item')} and their customisations will be removed. This can’t be undone.
     </ConfirmSheet>
-  );
-}
-
-/** C-03 · Redeem a Quavio Card. */
-export function RedeemCardSheet({ open, onClose, venueName, current, onApplied }) {
-  const { data: cards } = useApi(
-    () => (open ? getRedeemableCards() : Promise.resolve(null)),
-    [open],
-  );
-  const [picked, setPicked] = useState(current || null);
-  const [busy, setBusy] = useState(false);
-  const card = cards?.find((c) => c.id === picked);
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Redeem a Quavio Card"
-      subtitle={`Cards you can use on this order at ${venueName}`}
-      footer={
-        <Button
-          block
-          disabled={!card}
-          loading={busy}
-          onClick={async () => {
-            setBusy(true);
-            const next = await applyCard(card.id);
-            setBusy(false);
-            onApplied(next);
-            notify(`${card.label} applied`);
-            onClose();
-          }}
-        >
-          {card ? `Apply card · save ${money(card.value)}` : 'Select a card'}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        {(cards || []).map((c) => (
-          <RedeemRow
-            key={c.id}
-            card={c}
-            selected={picked === c.id}
-            onSelect={() => setPicked(c.id)}
-          />
-        ))}
-        <Note tone="sand">
-          One card per order. Cards apply only to orders placed after you received them.
-        </Note>
-      </div>
-    </Sheet>
   );
 }
 
@@ -222,7 +171,7 @@ export function ShareBillSheet({ open, onClose, venue, table, count, amount }) {
  * Place order — C-04 (solo), ST-01 (Group Tab member), ST-02 / C-10 (Group Tab host).
  * Calls onPlace(choice) with 'group' (on a Group Tab) or 'later'.
  */
-export function PlaceOrderSheet({ open, onClose, tab, count, amount, cardApplied, onPlace }) {
+export function PlaceOrderSheet({ open, onClose, tab, count, amount, onPlace }) {
   const role = tab && tab.status === 'open' ? (tab.isHost ? 'host' : 'member') : 'solo';
   const [choice, setChoice] = useState(role === 'solo' ? 'later' : 'group');
   const [busy, setBusy] = useState(false);
@@ -264,9 +213,7 @@ export function PlaceOrderSheet({ open, onClose, tab, count, amount, cardApplied
       <div className="flex items-center gap-3 rounded-12 bg-sand px-4 py-3 text-15">
         <ShoppingBag size={18} className="text-ink-2" aria-hidden />
         <span className="flex-1 text-ink-1">
-          {role === 'solo'
-            ? `${pluralize(count, 'item')}${cardApplied ? ' · Card applied' : ''}`
-            : `Your order · ${pluralize(count, 'item')}`}
+          {role === 'solo' ? pluralize(count, 'item') : `Your order · ${pluralize(count, 'item')}`}
           {role === 'host' && <span className="text-ink-2"> · Tab so far {money(tab.spent)}</span>}
         </span>
         <span className="font-semibold">{money(amount, { decimals: amount % 1 !== 0 })}</span>

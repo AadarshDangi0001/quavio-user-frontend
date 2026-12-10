@@ -1,4 +1,4 @@
-import { Check, Clock, Gauge, PiggyBank, ReceiptText } from 'lucide-react';
+import { Check, Clock, Gauge, ReceiptText } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 
 import { Badge, Button, ErrorState, Skeleton } from '@/components/ui';
@@ -114,10 +114,6 @@ export default function OrderPlacedPage() {
           <p className="flex items-center gap-2.5 rounded-14 bg-cream px-4 py-3 text-14 font-medium text-cream-ink">
             <Gauge size={18} aria-hidden /> {money(tab.remaining)} left on the {tab.name} limit ·
             the host has been notified
-          </p>
-        ) : order.cardId ? (
-          <p className="flex items-center gap-2.5 rounded-14 bg-cream px-4 py-3 text-14 font-medium text-cream-ink">
-            <PiggyBank size={18} aria-hidden /> You saved ₹100 with Quavio Spark on this order
           </p>
         ) : null}
       </div>

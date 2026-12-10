@@ -173,7 +173,7 @@ export function PaymentPage() {
             <p className="mt-1 text-40 font-bold text-ink-1">{price(intent.amount)}</p>
             {intent.saving > 0 && (
               <span className="mt-2 rounded-full bg-mint px-3 py-1 text-12 font-medium text-brand">
-                You’re saving {money(intent.saving)} with {intent.card?.label || 'Quavio'}
+                You’re saving {money(intent.saving)} with your coupon
               </span>
             )}
             {intent.note && <span className="mt-2 text-13 text-ink-2">{intent.note}</span>}
@@ -192,13 +192,6 @@ export function PaymentPage() {
                 <KeyValue
                   label={`GST (${intent.totals.gstRate || 5}%)`}
                   value={money(intent.totals.gst)}
-                />
-              )}
-              {intent.totals.card && (
-                <KeyValue
-                  label="Quavio Card"
-                  value={money(-intent.totals.card.amount)}
-                  tone="green"
                 />
               )}
             </Card>

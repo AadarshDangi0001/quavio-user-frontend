@@ -18,7 +18,6 @@ import {
   BillHero,
   BillMethodPicker,
   BillSummary,
-  GiftCardBanner,
   ItemsCard,
   LineRow,
   MemberItems,
@@ -46,7 +45,7 @@ import {
 import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import { useTicker } from '@/hooks/useCountdown';
-import { getBill, requestCounterPayment, setBillMethod, toggleBillCard } from '@/services/bills';
+import { getBill, requestCounterPayment, setBillMethod } from '@/services/bills';
 import { cancelSettlement, requestSettlement } from '@/services/groupTab';
 import { date, money, time } from '@/utils/format';
 import { notify } from '@/utils/notify';
@@ -104,7 +103,7 @@ export function SettleSheet({ open, onClose, bill, onDone }) {
       subtitle={
         step === 'custom'
           ? `Type how much each person pays · ${money(assigned)} of ${money(total)} assigned`
-          : `${bill.tab.name} · Grand total ${money(total)}${bill.card ? ` (${bill.card.label.replace('Quavio ', '')} card applied)` : ''}`
+          : `${bill.tab.name} · Grand total ${money(total)}`
       }
       footer={
         <div className="flex gap-3">
@@ -196,7 +195,6 @@ export function SettleSheet({ open, onClose, bill, onDone }) {
 
 function SoloBill({ bill, reload }) {
   const navigate = useNavigate();
-  const { refreshCart } = useApp();
   const [counter, setCounter] = useState(false);
   const [busy, setBusy] = useState(false);
   if (bill.own.allPaid && !bill.own.lines.length) return <AllPaid bill={bill} />;
@@ -218,15 +216,6 @@ function SoloBill({ bill, reload }) {
   return (
     <>
       <ItemsCard lines={bill.own.lines} />
-      <GiftCardBanner
-        card={bill.card || bill.eligibleCard}
-        applied={Boolean(bill.card)}
-        onToggle={async () => {
-          await toggleBillCard((bill.card || bill.eligibleCard).id);
-          reload();
-          refreshCart();
-        }}
-      />
       <BillSummary totals={bill.own.totals} />
       <BillMethodPicker
         value={bill.method}
@@ -390,7 +379,6 @@ function HostSettleActions({ bill, reload, onSettle }) {
 /** ST-03 group bill (host) — or the read-only version for members. */
 function GroupBill({ bill, reload, onSettle }) {
   const navigate = useNavigate();
-  const { refreshCart } = useApp();
   const tab = bill.tab;
   if (!bill.group.byMember.length) return <NoOrders />;
   if (tab.status === 'settled')
@@ -410,17 +398,6 @@ function GroupBill({ bill, reload, onSettle }) {
   return (
     <>
       <MemberItems members={bill.group.byMember} />
-      {tab.isHost && (
-        <GiftCardBanner
-          card={bill.card || bill.eligibleCard}
-          applied={Boolean(bill.card)}
-          onToggle={async () => {
-            await toggleBillCard((bill.card || bill.eligibleCard).id);
-            reload();
-            refreshCart();
-          }}
-        />
-      )}
       <BillSummary totals={bill.group.totals} />
       {tab.isHost ? (
         <HostSettleActions bill={bill} reload={reload} onSettle={onSettle} />

@@ -286,8 +286,7 @@ export function PrivacyPage() {
           confirmVariant="dangerSolid"
           onConfirm={() => navigate('/profile/edit')}
         >
-          You’ll confirm with an OTP on the next screen. Unused Quavio Cards and savings history
-          will be lost.
+          You’ll confirm with an OTP on the next screen. Your order history will be lost.
         </ConfirmSheet>
       </Page>
     </RequireAuth>
@@ -382,10 +381,6 @@ const FAQ = [
   [
     'What is a Group Tab?',
     'One shared order for your table. The host starts the tab, sets an optional spending limit and settles the bill — together, split equally, individually or a custom split.',
-  ],
-  [
-    'How do Quavio Cards work?',
-    'Restaurants give you cards as you visit — First Visit, Spark, Treat and more. Redeem them in your cart or on the bill at that venue.',
   ],
   [
     'Can I cancel an order?',

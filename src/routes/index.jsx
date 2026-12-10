@@ -42,6 +42,7 @@ export const router = createBrowserRouter([
           { path: '/onboarding/profile', element: page(onboarding, 'CreateProfilePage') },
           { path: '/onboarding/diet', element: page(onboarding, 'DietPage') },
           { path: '/onboarding/done', element: page(onboarding, 'SignupCompletePage') },
+          { path: '/home', element: page(() => import('@/pages/home/HomePage')) },
           { path: '/scan', element: page(() => import('@/pages/onboarding/ScanPage')) },
           // What a table's QR code opens: http(s)://<guest app>/t/<tableId>
           {
@@ -165,13 +166,6 @@ export const router = createBrowserRouter([
       {
         element: <AppShell nav />,
         children: [
-          { path: '/home', element: page(() => import('@/pages/home/HomePage')) },
-          { path: '/home/savings', element: page(() => import('@/pages/home/SavingsPage')) },
-          { path: '/cards', element: page(() => import('@/pages/home/CardsPages'), 'CardsPage') },
-          {
-            path: '/cards/:id',
-            element: page(() => import('@/pages/home/CardsPages'), 'CardDetailPage'),
-          },
           { path: '/menu', element: page(() => import('@/pages/menu/MenuHomePage')) },
           { path: '/menu/categories', element: page(browse, 'AllCategoriesPage') },
           { path: '/menu/categories/:id', element: page(browse, 'CategoryPage') },

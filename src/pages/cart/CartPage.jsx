@@ -2,7 +2,6 @@ import {
   ChevronRight,
   Clock,
   Crown,
-  Gift,
   Info,
   Plus,
   Share2,
@@ -38,13 +37,7 @@ import { cn } from '@/utils/cx';
 import { money, pluralize } from '@/utils/format';
 import { notify } from '@/utils/notify';
 
-import {
-  CouponSheet,
-  DeleteCartSheet,
-  PlaceOrderSheet,
-  RedeemCardSheet,
-  ShareBillSheet,
-} from './CartSheets';
+import { CouponSheet, DeleteCartSheet, PlaceOrderSheet, ShareBillSheet } from './CartSheets';
 
 const m2 = (v) => money(v, { decimals: true });
 
@@ -264,7 +257,6 @@ function Cart() {
             onClick={() => setSheet('coupon')}
             onRemove={async () => setCart(await removeCoupon())}
           />
-          {/* Quavio Cards can't be applied to a real bill until they have a backend. */}
         </div>
 
         {groupOpen && others.length > 0 && (
@@ -331,14 +323,6 @@ function Cart() {
                   className="text-13"
                 />
               )}
-              {cart.card && (
-                <KeyValue
-                  label="Quavio Card"
-                  value={m2(-cart.card.amount)}
-                  tone="green"
-                  className="text-13"
-                />
-              )}
               {cart.gst > 0 && (
                 <KeyValue
                   label={`GST (${cart.gstRate}%)`}
@@ -367,15 +351,6 @@ function Cart() {
           notify('Cart cleared');
         }}
       />
-      {sheet === 'redeem' && (
-        <RedeemCardSheet
-          open
-          onClose={() => setSheet(null)}
-          venueName={venue.name}
-          current={cart.card?.id}
-          onApplied={setCart}
-        />
-      )}
       <CouponSheet open={sheet === 'coupon'} onClose={() => setSheet(null)} onApplied={setCart} />
       <ShareBillSheet
         open={sheet === 'share'}
@@ -392,7 +367,6 @@ function Cart() {
           tab={tab}
           count={cart.count}
           amount={groupOpen && !tab.isHost ? yourBill : groupOpen ? cart.subtotal : cart.total}
-          cardApplied={Boolean(cart.card)}
           onPlace={onPlace}
         />
       )}

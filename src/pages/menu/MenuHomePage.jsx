@@ -3,7 +3,6 @@ import {
   ChevronDown,
   CircleDot,
   ConciergeBell,
-  Gift,
   MapPin,
   Search,
   SlidersHorizontal,
@@ -32,15 +31,13 @@ import { Avatar, Button, ErrorState, Img, SectionTitle, Skeleton } from '@/compo
 import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import { useCartActions } from '@/hooks/useCartActions';
-import { getHomeCards } from '@/services/cards';
 import { consumeRemovedNotice } from '@/services/groupTab';
 import { getItem, getMenuHome } from '@/services/menu';
 import { cn } from '@/utils/cx';
 
-/** Header row: Table selector · gift cards · alerts · profile. */
+/** Header row: Table selector · alerts · profile. */
 export function MenuTopBar({ onTable }) {
   const { table, user, unread, signedIn } = useApp();
-  const { data: cards } = useApi(() => getHomeCards(), []);
   return (
     <div className="flex items-center gap-3">
       <button
@@ -52,13 +49,6 @@ export function MenuTopBar({ onTable }) {
         Table {table} <ChevronDown size={16} />
       </button>
       <span className="flex-1" />
-      <Link
-        to="/cards"
-        aria-label="Your Quavio Cards"
-        className="flex h-8 items-center gap-1.5 rounded-full border border-cream-line bg-cream px-2.5 text-13 font-semibold text-cream-ink"
-      >
-        <Gift size={15} /> {cards?.cards.length ?? 0}
-      </Link>
       <Link
         to="/notifications"
         aria-label={unread ? `Alerts, ${unread} unread` : 'Alerts'}

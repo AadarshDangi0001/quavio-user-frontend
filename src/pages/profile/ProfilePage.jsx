@@ -5,7 +5,6 @@ import {
   Clock,
   CreditCard,
   Eye,
-  Gift,
   Globe,
   Heart,
   LogOut,
@@ -68,7 +67,6 @@ export default function ProfilePage() {
               <ListRow icon={MapPin} label="Saved Addresses" to="/profile/addresses" />
             </Group>
             <Group title="Activity">
-              <ListRow icon={Gift} label="Gift cards" to="/cards" />
               <ListRow
                 icon={Clock}
                 label="Order History"
