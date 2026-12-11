@@ -1,6 +1,6 @@
 import { Heart, Share2 } from 'lucide-react';
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 
 import { BackButton } from '@/components/layout/Page';
 import { DishTile, Rail } from '@/components/menu/MenuCards';
@@ -27,6 +27,7 @@ const ATTR_TONES = { Veg: 'green', 'Chef’s Pick': 'gold', Signature: 'mint' };
 export default function ItemPage() {
   const { id } = useParams();
   const { data: item, error, reload } = useApi(() => getItem(id), [id]);
+  const navigate = useNavigate();
   const { add, qtyOf } = useCartActions();
   const [qty, setQty] = useState(1);
   const [customise, setCustomise] = useState(false);
@@ -50,12 +51,18 @@ export default function ItemPage() {
   ].filter(Boolean);
   const inCart = qtyOf(item.id);
 
+  /** Back to the screen the dish was opened from (the menu when opened directly). */
+  const goBack = () => {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate('/menu', { replace: true });
+  };
+
   const addNow = async () => {
     if (item.groups.length) return setCustomise(true);
     setBusy(true);
-    await add(item, { qty });
+    const added = await add(item, { qty });
     setBusy(false);
-    setQty(1);
+    if (added) goBack();
   };
 
   return (
@@ -164,7 +171,9 @@ export default function ItemPage() {
           item={item}
           open
           onClose={() => setCustomise(false)}
-          onAdd={(o) => add(item, o)}
+          onAdd={async (o) => {
+            if (await add(item, o)) goBack();
+          }}
         />
       )}
     </div>
