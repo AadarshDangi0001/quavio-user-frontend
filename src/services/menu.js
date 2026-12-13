@@ -10,7 +10,8 @@ import { readDine } from './session';
  *   backend Category    → "section"   (Breakfast, Mains… — the Browse menu grid)
  *   backend Subcategory → "category"  (tabs inside a section)
  *   backend Food        → item
- * The whole menu is fetched once per restaurant and kept for a few minutes.
+ * The whole menu comes in ONE request (GET /public/menu/full, cached on the server)
+ * and is kept here for a few minutes.
  */
 const TTL = 3 * 60 * 1000;
 let cache = null; // { restaurantId, at, promise }
@@ -21,32 +22,12 @@ const restaurantId = () => {
   return id;
 };
 
-async function fetchAllFoods(rid) {
-  const foods = [];
-  for (let page = 1; page <= 20; page += 1) {
-    const { foods: batch = [], pagination } = await http.get('/public/menu/foods', {
-      restaurantId: rid,
-      page: String(page),
-      limit: '100',
-    });
-    foods.push(...batch);
-    if (!pagination || page >= pagination.totalPages) break;
-  }
-  return foods;
-}
-
 async function fetchMenu(rid) {
-  const menus = await http.get('/public/menu/menus', { restaurantId: rid });
-  const [categoryLists, subcategories, foods] = await Promise.all([
-    Promise.all(
-      (menus || []).map((m) =>
-        http.get('/public/menu/categories', { restaurantId: rid, menuId: String(m._id) }),
-      ),
-    ),
-    http.get('/public/menu/subcategories', { restaurantId: rid }),
-    fetchAllFoods(rid),
-  ]);
-  const backendCategories = categoryLists.flat();
+  const {
+    categories: backendCategories = [],
+    subcategories = [],
+    foods = [],
+  } = await http.get('/public/menu/full', { restaurantId: rid });
 
   const subToSection = Object.fromEntries(
     (subcategories || []).map((s) => [String(s._id), String(s.categoryId?._id ?? s.categoryId)]),

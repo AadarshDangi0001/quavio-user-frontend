@@ -38,12 +38,18 @@ export default function AppProvider({ children }) {
     refreshAll().finally(() => setReady(true));
   }, [refreshAll]);
 
-  // While a Group Tab is open, poll so new members and their orders show up.
+  // While a Group Tab is open, poll so new members and their orders show up
+  // (not while the page is hidden; coming back refreshes straight away).
   const tabOpen = tab && tab.status !== 'settled';
   useEffect(() => {
     if (!tabOpen) return undefined;
-    const id = setInterval(refreshTab, 4000);
-    return () => clearInterval(id);
+    const poll = () => document.visibilityState === 'visible' && refreshTab();
+    const id = setInterval(poll, 4000);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', poll);
+    };
   }, [tabOpen, refreshTab]);
 
   const value = useMemo(

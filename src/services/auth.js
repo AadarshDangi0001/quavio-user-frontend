@@ -63,31 +63,24 @@ export function toUser(me, stats) {
   };
 }
 
-/** Lifetime numbers for the profile header, from the guest's paid bills. */
-async function getStats() {
-  try {
-    const { bills = [] } = await http.get('/public/bills/my', { status: 'paid', limit: '100' });
-    return {
-      orders: bills.length,
-      venues: new Set(bills.map((b) => String(b.restaurantId))).size,
-      spent: Math.round(bills.reduce((a, b) => a + (b.totalInPaise || 0), 0) / 100),
-    };
-  } catch {
-    return { orders: 0, venues: 0, spent: 0 };
-  }
-}
+/** Lifetime numbers for the profile header (computed on the server from paid bills). */
+const toStats = (s) => ({
+  orders: s?.orders || 0,
+  venues: s?.venues || 0,
+  spent: Math.round((s?.spentInPaise || 0) / 100),
+});
 
 /** Current sign-in state. Guests can browse the menu but must sign in to order. */
 export async function getSession() {
   const flags = readFlags();
   try {
-    const { user: me } = await http.get('/public/auth/me');
-    const stats = await getStats();
+    // One request: the profile and its lifetime stats.
+    const { user: me, stats } = await http.get('/public/auth/me', { include: 'stats' });
     return {
       signedIn: true,
       guest: false,
       onboarded: flags.onboarded !== false,
-      user: toUser(me, stats),
+      user: toUser(me, toStats(stats)),
     };
   } catch (err) {
     if (err.status && err.status !== 401 && err.status !== 403 && err.status !== 404) throw err;
