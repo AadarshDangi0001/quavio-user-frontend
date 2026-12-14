@@ -145,7 +145,7 @@ export function BillSummary({ totals, rows = [], title = 'Bill Summary', classNa
 }
 
 /** "Payment Method · Change" with UPI / Online and Pay at Counter. */
-export function BillMethodPicker({ value, onChange, recommended = 'counter' }) {
+export function BillMethodPicker({ value, onChange }) {
   const opt = (id, label, icon, extra) => (
     <label
       className={cn(
@@ -167,11 +167,6 @@ export function BillMethodPicker({ value, onChange, recommended = 'counter' }) {
           className={cn('flex-1 text-14 font-medium', value === id ? 'text-brand' : 'text-ink-1')}
         >
           {label}
-          {recommended === id && (
-            <span className="ml-2 rounded-4 bg-mint px-1.5 py-0.5 text-[9px] font-semibold text-brand">
-              Recommended
-            </span>
-          )}
         </span>
         <RadioDot checked={value === id} />
       </span>
@@ -182,8 +177,8 @@ export function BillMethodPicker({ value, onChange, recommended = 'counter' }) {
     <Card className="p-4">
       <h2 className="text-15 font-medium text-ink-1">Payment Method</h2>
       <div className="mt-3 flex flex-col gap-2.5">
-        {opt('counter', 'Pay at Counter', <Store size={20} className="text-brand" aria-hidden />)}
         {opt('upi', 'UPI / Online', <PayLogo app="upi" size={20} />, <UpiApps className="pl-8" />)}
+        {opt('counter', 'Pay at Counter', <Store size={20} className="text-brand" aria-hidden />)}
       </div>
     </Card>
   );

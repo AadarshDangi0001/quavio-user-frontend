@@ -184,9 +184,6 @@ export function CombinedBillPage() {
                   reload();
                 }}
               />
-              <Button block variant="outline" to="/bill/add-table">
-                Pay for another table?
-              </Button>
               <Button
                 block
                 size="lg"
