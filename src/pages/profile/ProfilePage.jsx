@@ -73,8 +73,10 @@ export default function ProfilePage() {
                 badge={user.stats.orders}
                 to="/profile/history"
               />
-              <ListRow icon={Repeat} label="Your Usual" to="/profile/usual" />
-              <ListRow icon={Bookmark} label="Favourites" to="/profile/favourites" />
+              <div hidden>
+                <ListRow icon={Repeat} label="Your Usual" to="/profile/usual" />
+                <ListRow icon={Bookmark} label="Favourites" to="/profile/favourites" />
+              </div>
               <ListRow icon={CreditCard} label="Payment Methods" to="/profile/payment-methods" />
             </Group>
             <Group title="Preferences">
