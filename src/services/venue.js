@@ -18,12 +18,17 @@ export function tableIdFromQr(payload) {
 
 let venueCache = null; // { restaurantId, at, promise }
 
+export async function getTableAvailability(restaurantId) {
+  const { tables } = await http.get('/public/tables', { restaurantId });
+  return tables;
+}
+
 async function fetchVenue(restaurantId) {
   const [restaurant, list] = await Promise.all([
     http.get(`/public/restaurants/${restaurantId}`),
-    http.get('/public/tables', { restaurantId }).catch(() => ({ tables: [] })),
+    getTableAvailability(restaurantId).catch(() => []),
   ]);
-  const venue = toVenue(restaurant, list?.tables || []);
+  const venue = toVenue(restaurant, list);
   registerVenue(venue);
   return venue;
 }
@@ -94,15 +99,14 @@ export async function changeTable(label) {
   );
   if (active)
     throw apiError('You have an order in progress at this table. Ask the staff to move it.');
-  const venue = await getVenue(session.restaurantId);
-  const table = venue.tableList.find((t) => t.label === label);
-  if (!table) throw apiError(`Table ${label} isn’t a table at ${venue.name}`);
-  if (table.status === 'out_of_service') throw apiError(`Table ${label} is out of service`);
+  const tables = await getTableAvailability(session.restaurantId);
+  const table = tables.find((t) => String(t.tableNumber) === label);
+  if (table?.status !== 'available') throw apiError(`Table ${label} is no longer available`);
   return writeDine({
     ...session,
-    tableId: table.id,
-    tableNumber: table.number,
-    table: table.label,
+    tableId: String(table.tableId),
+    tableNumber: table.tableNumber,
+    table: label,
     section: table.section,
   });
 }

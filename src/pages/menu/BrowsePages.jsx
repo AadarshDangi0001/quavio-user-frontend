@@ -84,6 +84,7 @@ export function AllCategoriesPage() {
           actions={
             <IconButton
               icon={Search}
+              className="text-ink-3 [&>svg]:size-4"
               label="Search the menu"
               onClick={() => navigate('/menu/search')}
             />
@@ -130,6 +131,7 @@ export function CategoryPage() {
           actions={
             <IconButton
               icon={Search}
+              className="text-ink-3 [&>svg]:size-4"
               label="Search the menu"
               onClick={() => navigate('/menu/search')}
             />
@@ -219,6 +221,7 @@ export function SectionPage() {
           actions={
             <IconButton
               icon={Search}
+              className="text-ink-3 [&>svg]:size-4"
               label="Search the menu"
               onClick={() => navigate('/menu/search')}
             />
