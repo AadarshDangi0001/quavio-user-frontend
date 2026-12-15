@@ -17,6 +17,7 @@ import { MemberRow, TabSummary } from '@/components/group/GroupTabParts';
 import { Page, PageHeader } from '@/components/layout/Page';
 import RequireTable from '@/components/layout/RequireTable';
 import { AddDot } from '@/components/menu/MenuCards';
+import { CustomiseSheet } from '@/components/menu/MenuSheets';
 import {
   Badge,
   Button,
@@ -32,7 +33,8 @@ import {
 } from '@/components/ui';
 import { useApp } from '@/context/appContext';
 import { useCartActions } from '@/hooks/useCartActions';
-import { clearCart, placeOrder, removeCoupon } from '@/services/cart';
+import { addToCart, clearCart, placeOrder, removeCoupon } from '@/services/cart';
+import { getItem } from '@/services/menu';
 import { cn } from '@/utils/cx';
 import { money, pluralize } from '@/utils/format';
 import { notify } from '@/utils/notify';
@@ -41,11 +43,17 @@ import { CouponSheet, DeleteCartSheet, PlaceOrderSheet, ShareBillSheet } from '.
 
 const m2 = (v) => money(v, { decimals: true });
 
-function CartLine({ line, onQty }) {
+function CartLine({ line, onQty, onEdit }) {
   const [open, setOpen] = useState(false);
   const opts = line.options.map((o) => o.label).join(' · ');
   return (
-    <div className="flex items-start gap-3 rounded-14 border border-line p-3">
+    <div className="relative flex items-start gap-3 rounded-14 border border-line p-3">
+      <button
+        type="button"
+        aria-label={`Customise ${line.name}`}
+        className="absolute inset-0 z-10 rounded-14"
+        onClick={onEdit}
+      />
       <Img src={line.image} className="size-[52px] shrink-0 rounded-10" />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 text-15 font-medium text-ink-1">
@@ -57,7 +65,7 @@ function CartLine({ line, onQty }) {
             type="button"
             onClick={() => setOpen(!open)}
             aria-expanded={open}
-            className="mt-0.5 flex items-center gap-1 text-12 text-ink-3"
+            className="relative z-20 mt-0.5 flex items-center gap-1 text-12 text-ink-3"
           >
             {open ? 'Hide' : 'Customised'}{' '}
             <ChevronRight size={12} className={cn('transition-transform', open && 'rotate-90')} />
@@ -74,12 +82,14 @@ function CartLine({ line, onQty }) {
       </div>
       <div className="flex flex-col items-end gap-2">
         <span className="text-15 font-semibold">{m2(line.unitPrice * line.qty)}</span>
-        <Stepper
-          size="sm"
-          value={line.qty}
-          onChange={(q) => onQty(line.id, q)}
-          label={`${line.name} quantity`}
-        />
+        <div className="relative z-20">
+          <Stepper
+            size="sm"
+            value={line.qty}
+            onChange={(q) => onQty(line.id, q)}
+            label={`${line.name} quantity`}
+          />
+        </div>
       </div>
     </div>
   );
@@ -90,6 +100,15 @@ function Cart() {
   const { cart, setCart, venue, table, tab, refreshTab } = useApp();
   const { setQty, add } = useCartActions();
   const [sheet, setSheet] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const editLine = async (line) => {
+    try {
+      const item = await getItem(line.itemId);
+      setEditing({ item, line });
+    } catch (err) {
+      notify(err.message, { tone: 'error' });
+    }
+  };
   const groupOpen = tab && tab.status === 'open';
 
   if (!cart?.count) {
@@ -212,7 +231,7 @@ function Cart() {
           </div>
           <div className="mt-3 flex flex-col gap-2.5">
             {cart.lines.map((l) => (
-              <CartLine key={l.id} line={l} onQty={setQty} />
+              <CartLine key={l.id} line={l} onQty={setQty} onEdit={() => editLine(l)} />
             ))}
           </div>
           <Link
@@ -231,15 +250,22 @@ function Cart() {
               {cart.suggestions.map((s) => (
                 <div
                   key={s.id}
-                  className="w-[124px] shrink-0 overflow-hidden rounded-12 border border-line"
+                  className="relative w-[124px] shrink-0 overflow-hidden rounded-12 border border-line"
                 >
+                  <Link
+                    to={`/menu/item/${s.id}`}
+                    aria-label={`View ${s.name}`}
+                    className="absolute inset-0 z-10 rounded-12 focus-visible:outline-offset-[-2px]"
+                  />
                   <Img src={s.image} className="h-[72px]" />
                   <div className="p-2">
                     <p className="truncate text-12 font-medium">{s.name}</p>
                     <p className="text-10 text-ink-3">{s.serves || s.short}</p>
                     <div className="mt-1 flex items-center justify-between">
                       <span className="text-13 font-semibold">{money(s.price)}</span>
-                      <AddDot onClick={() => add(s)} label={`Add ${s.name}`} />
+                      <div className="relative z-20">
+                        <AddDot onClick={() => add(s)} label={`Add ${s.name}`} />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -342,6 +368,23 @@ function Cart() {
         )}
       </div>
 
+      {editing && (
+        <CustomiseSheet
+          open
+          item={editing.item}
+          line={editing.line}
+          onClose={() => setEditing(null)}
+          onAdd={async (changes) => {
+            setCart(
+              await addToCart({
+                ...changes,
+                itemId: editing.line.itemId,
+                replaceLineId: editing.line.id,
+              }),
+            );
+          }}
+        />
+      )}
       <DeleteCartSheet
         open={sheet === 'delete'}
         onClose={() => setSheet(null)}

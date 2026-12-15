@@ -35,10 +35,21 @@ import { defaultPicks, picksToOptions } from './picks';
  * 09 · Customise sheet — modify, portion, spice, add-ons, instructions, quantity.
  * `item` must include `groups` (from getItem). Calls onAdd({ qty, options, note }).
  */
-export function CustomiseSheet({ item, open, onClose, onAdd }) {
-  const [picks, setPicks] = useState(() => defaultPicks(item?.groups));
-  const [qty, setQty] = useState(1);
-  const [note, setNote] = useState('');
+export function CustomiseSheet({ item, open, onClose, onAdd, line }) {
+  const [picks, setPicks] = useState(() => {
+    const initial = defaultPicks(item?.groups);
+    if (line) {
+      for (const group of item.groups) {
+        const selected = group.options.filter((option) =>
+          line.options.some((o) => o.group === group.id && o.id === option.id),
+        );
+        if (selected.length) initial[group.id] = selected.map((option) => option.id);
+      }
+    }
+    return initial;
+  });
+  const [qty, setQty] = useState(line?.qty ?? 1);
+  const [note, setNote] = useState(line?.note ?? '');
   const [busy, setBusy] = useState(false);
   if (!item) return null;
   const options = picksToOptions(item.groups, picks);
@@ -58,9 +69,14 @@ export function CustomiseSheet({ item, open, onClose, onAdd }) {
 
   const submit = async () => {
     setBusy(true);
-    await onAdd({ qty, options, note: note.trim() });
-    setBusy(false);
-    onClose();
+    try {
+      await onAdd({ qty, options, note: note.trim() });
+      onClose();
+    } catch (err) {
+      notify(err.message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -72,7 +88,7 @@ export function CustomiseSheet({ item, open, onClose, onAdd }) {
         <div className="flex items-center gap-5 border-t border-line pt-4">
           <RoundStepper value={qty} onChange={setQty} />
           <Button className="flex-1" onClick={submit} loading={busy}>
-            Add to Cart - {money(unit * qty)}
+            {line ? 'Update Cart' : 'Add to Cart'} - {money(unit * qty)}
           </Button>
         </div>
       }
