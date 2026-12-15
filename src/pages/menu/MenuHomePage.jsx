@@ -205,7 +205,7 @@ function MenuHome() {
 
           {data.popular.length > 0 && (
             <section className="flex flex-col gap-3">
-              <SectionTitle title="Popular Here" action="Search" to="/menu/search" />
+              <SectionTitle title="Popular Here" action="View All" to="/menu/popular" />
               <Rail>
                 {data.popular.map((i) => (
                   <DishTile key={i.id} item={i} onAdd={quickAdd} />

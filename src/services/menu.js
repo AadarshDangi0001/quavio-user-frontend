@@ -99,17 +99,22 @@ export async function itemsById() {
 
 const popularOf = (items) => {
   const picked = items.filter((i) => i.available && i.popular);
-  return (picked.length ? picked : items.filter((i) => i.available && i.badge)).slice(0, 8);
+  return picked.length ? picked : items.filter((i) => i.available && i.badge);
 };
 
 const DRINKS = /drink|beverage|coffee|tea|shake|juice|bar|cocktail|mocktail|smoothie|cooler/i;
+
+export async function getPopularItems() {
+  const { items } = await loadMenu();
+  return popularOf(items);
+}
 
 /** Menu home: popular dishes, a drinks rail (when the menu has drinks) and the Browse menu grid. */
 export async function getMenuHome() {
   const { sections, items } = await loadMenu();
   const drinkSection = sections.find((s) => DRINKS.test(s.name));
   return {
-    popular: popularOf(items),
+    popular: popularOf(items).slice(0, 8),
     drinks: drinkSection
       ? items.filter((i) => i.section === drinkSection.id && i.available).slice(0, 8)
       : [],
