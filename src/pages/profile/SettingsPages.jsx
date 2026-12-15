@@ -3,7 +3,6 @@ import {
   Check,
   ChevronDown,
   CreditCard,
-  Download,
   Gift,
   House,
   Mail,
@@ -14,13 +13,11 @@ import {
   Sun,
 } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { Page, PageHeader } from '@/components/layout/Page';
 import RequireAuth from '@/components/layout/RequireAuth';
 import {
   Button,
-  ConfirmSheet,
   EmptyState,
   ErrorState,
   IconBubble,
@@ -32,17 +29,17 @@ import {
 import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import {
-  exportData,
   getNotifications,
   markAllNotificationsRead,
   markNotificationRead,
   updateNotificationSettings,
   updatePreferences,
-  updatePrivacy,
 } from '@/services/profile';
 import { cn } from '@/utils/cx';
 import { ago } from '@/utils/format';
 import { notify } from '@/utils/notify';
+
+import { PrivacyText } from '../misc/MiscPages';
 
 const STREAM_OPTIONS = ['Enabled', 'Critical Only', 'Always On', 'Off'];
 
@@ -219,75 +216,11 @@ function QuietHoursSheet({ value, onClose, onSave }) {
 
 /** 12 · Privacy & Data. */
 export function PrivacyPage() {
-  const navigate = useNavigate();
-  const { user, refreshSession } = useApp();
-  const [p, setP] = useState(() => user?.privacy || { diningShare: true, location: false });
-  const [busy, setBusy] = useState(false);
-  const [del, setDel] = useState(false);
-  const toggle = async (key) => {
-    const next = { ...p, [key]: !p[key] };
-    setP(next);
-    await updatePrivacy(next);
-    refreshSession();
-  };
   return (
     <RequireAuth title="Privacy & Data">
       <Page>
         <PageHeader title="Privacy & Data" fallback="/profile" />
-        <div className="flex flex-col gap-4 px-5 pt-2">
-          <div className="flex gap-3 rounded-16 border border-cream-line/60 bg-[#fbf7f0] p-4">
-            <span className="w-[120px] shrink-0 text-14 font-semibold">Data Visibility Rule</span>
-            <span className="text-13 text-ink-2">
-              Host venues can only access verified allergy indicators, current table location, and
-              learned cuisine preferences. Raw payment credentials are never shared.
-            </span>
-          </div>
-          <div className="divide-y divide-line rounded-14 border border-line">
-            {[
-              ['diningShare', 'Dining Preferences Share', 'Shared', 'Private'],
-              ['location', 'Live Location Tracking', 'On', 'Off'],
-            ].map(([k, label, on, off]) => (
-              <div key={k} className="flex items-center gap-3 px-4 py-3">
-                <span className="flex-1 text-15 font-medium">{label}</span>
-                <span className={cn('text-13', p[k] ? 'font-semibold text-brand' : 'text-ink-3')}>
-                  {p[k] ? on : off}
-                </span>
-                <Switch checked={p[k]} onChange={() => toggle(k)} label={label} />
-              </div>
-            ))}
-          </div>
-          <Button
-            block
-            icon={Download}
-            loading={busy}
-            onClick={async () => {
-              setBusy(true);
-              const r = await exportData();
-              setBusy(false);
-              notify(`We’ll email your data to ${r.email} within 24 hours`);
-            }}
-          >
-            Export My Data
-          </Button>
-          <hr className="border-line" />
-          <p className="text-13 text-ink-2">
-            This action requires active mobile OTP verification and will immediately terminate
-            active credits.
-          </p>
-          <Button block variant="danger" onClick={() => setDel(true)}>
-            Delete Account & Data
-          </Button>
-        </div>
-        <ConfirmSheet
-          open={del}
-          onClose={() => setDel(false)}
-          title="Delete account & data?"
-          confirmLabel="Continue"
-          confirmVariant="dangerSolid"
-          onConfirm={() => navigate('/profile/edit')}
-        >
-          You’ll confirm with an OTP on the next screen. Your order history will be lost.
-        </ConfirmSheet>
+        <PrivacyText />
       </Page>
     </RequireAuth>
   );
@@ -419,7 +352,7 @@ export function HelpPage() {
           ))}
         </div>
         <h2 className="t-overline text-ink-2">Still need help?</h2>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           {[
             [MessageCircle, 'Chat', 'https://wa.me/918045678910'],
             [Mail, 'Email', 'mailto:support@quavio.app'],
@@ -428,13 +361,19 @@ export function HelpPage() {
             <a
               key={label}
               href={href}
-              className="flex flex-col items-center gap-2 rounded-14 border border-line py-4 text-14 font-medium hover:bg-mint-2"
+              className={cn(
+                'flex flex-col items-center justify-center gap-2 rounded-14 border border-line py-5 text-15 font-medium hover:bg-mint-2',
+                Icon === Phone && 'hidden',
+              )}
             >
               <IconBubble icon={Icon} size={40} />
               {label}
             </a>
           ))}
         </div>
+        <p className="-mt-2 text-center text-13 text-ink-2">
+          We aim to resolve your issue within 48 hours.
+        </p>
       </div>
     </Page>
   );
