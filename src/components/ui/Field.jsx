@@ -97,11 +97,11 @@ export function SearchField({
   return (
     <label
       className={cn(
-        'relative flex h-10 flex-1 items-center gap-2.5 rounded-10 border border-brand bg-white px-3.5',
+        'relative flex h-[38px] min-w-0 flex-1 items-center gap-2 rounded-10 border border-line bg-white px-3 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20',
         className,
       )}
     >
-      <Search size={18} className="shrink-0 text-ink-2" aria-hidden />
+      <Search size={16} className="shrink-0 text-ink-3" aria-hidden />
       <span className="sr-only">{label}</span>
       <input
         type="search"
@@ -111,11 +111,16 @@ export function SearchField({
         autoFocus={autoFocus}
         readOnly={readOnly}
         onClick={onClick}
-        className="h-full min-w-0 flex-1 bg-transparent text-14 text-ink outline-none [&::-webkit-search-cancel-button]:hidden"
+        className="h-full min-w-0 flex-1 bg-transparent text-14 text-ink outline-none placeholder:text-ink-3 [&::-webkit-search-cancel-button]:hidden"
       />
       {value && onClear && (
-        <button type="button" onClick={onClear} aria-label="Clear search" className="text-ink-3">
-          <X size={16} />
+        <button
+          type="button"
+          onClick={onClear}
+          aria-label="Clear search"
+          className="inline-flex text-ink-3 hover:text-ink"
+        >
+          <X size={14} />
         </button>
       )}
     </label>

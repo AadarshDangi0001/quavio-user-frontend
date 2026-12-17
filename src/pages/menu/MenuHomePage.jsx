@@ -166,9 +166,9 @@ function MenuHome() {
         <div className="flex items-center gap-3">
           <Link
             to="/menu/search"
-            className="flex h-10 flex-1 items-center gap-2.5 rounded-10 border border-brand bg-white px-3.5 text-14 text-ink-3"
+            className="flex h-[38px] min-w-0 flex-1 items-center gap-2 rounded-10 border border-line bg-white px-3 text-14 text-ink-3 focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
           >
-            <Search size={18} className="text-ink-2" aria-hidden /> Search Dishes or Drinks
+            <Search size={16} className="shrink-0 text-ink-3" aria-hidden /> Search Dishes or Drinks
           </Link>
           <button
             type="button"

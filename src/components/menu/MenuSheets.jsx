@@ -10,7 +10,7 @@ import {
   UtensilsCrossed,
   Wifi,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Button, Chip, Note, RoundStepper, Sheet, TextArea, VegMark } from '@/components/ui';
@@ -18,7 +18,13 @@ import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import { filterOptions } from '@/mocks/data/menu';
 import { countFilters } from '@/services/menu';
-import { changeTable, getServiceTypes, requestService, SERVICE_TYPES } from '@/services/venue';
+import {
+  changeTable,
+  getServiceTypes,
+  getTableAvailability,
+  requestService,
+  SERVICE_TYPES,
+} from '@/services/venue';
 import { cn } from '@/utils/cx';
 import { money } from '@/utils/format';
 import { notify } from '@/utils/notify';
@@ -349,8 +355,7 @@ export function RequestServiceSheet({ open, onClose }) {
 
 /** "Table T-04 ▾" — switch to another table at the same venue (missing in design). */
 export function TableSheet({ open, onClose }) {
-  const { venue, table, refreshDine, refreshTab } = useApp();
-  const [busy, setBusy] = useState(null);
+  const { venue } = useApp();
   if (!venue) return null;
   return (
     <Sheet
@@ -359,41 +364,93 @@ export function TableSheet({ open, onClose }) {
       title="Your table"
       subtitle={`${venue.name} · moved tables? Pick your new one so orders reach you.`}
     >
-      <div className="grid grid-cols-4 gap-2.5">
-        {(venue.tables || []).map((t) => (
-          <button
-            key={t}
-            type="button"
-            disabled={busy}
-            onClick={async () => {
-              if (t === table) return onClose();
-              setBusy(t);
-              try {
-                await changeTable(t);
-                await Promise.all([refreshDine(), refreshTab()]);
-                notify(`Moved to Table ${t}`);
-                onClose();
-              } catch (err) {
-                notify(err.message, { tone: 'error' });
-              } finally {
-                setBusy(null);
-              }
-            }}
-            className={cn(
-              'h-12 rounded-12 border text-15 font-semibold',
-              t === table
-                ? 'border-brand bg-mint text-brand'
-                : 'border-line text-ink-1 hover:border-brand/40',
-            )}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
+      {open && <TableGrid key={venue.id} restaurantId={venue.id} onClose={onClose} />}
       <Note className="mt-5" tone="sand">
         To start at another restaurant, scan the QR on that table.
       </Note>
     </Sheet>
+  );
+}
+
+const available = {
+  label: 'Available',
+  style: 'border-[#c7ded9] bg-[#f2f8f7] text-emerald-800',
+};
+const occupied = {
+  label: 'Occupied',
+  style: 'border-[#b45309] bg-[#fdf1e1] text-[#b45309]',
+};
+const unavailable = {
+  label: 'Unavailable',
+  style: 'border-dashed border-gray-300 bg-gray-100 text-gray-600',
+};
+
+function TableGrid({ restaurantId, onClose }) {
+  const { table, refreshDine, refreshTab } = useApp();
+  const [busy, setBusy] = useState(null);
+  const { data, error, reload } = useApi(() => getTableAvailability(restaurantId), [restaurantId]);
+
+  useEffect(() => {
+    const timer = window.setInterval(reload, 15000);
+    return () => window.clearInterval(timer);
+  }, [reload]);
+
+  async function selectTable(label) {
+    setBusy(label);
+    try {
+      await changeTable(label);
+      await Promise.all([refreshDine(), refreshTab()]);
+      notify(`Moved to Table ${label}`);
+      onClose();
+    } catch (err) {
+      notify(err.message, { tone: 'error' });
+      reload();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (error)
+    return (
+      <Note>
+        Couldn?t load tables.{' '}
+        <button type="button" className="underline" onClick={reload}>
+          Retry
+        </button>
+      </Note>
+    );
+  if (!data) return <p role="status">Checking availability?</p>;
+  if (!data.length) return <Note>No tables listed at this restaurant.</Note>;
+
+  return (
+    <div className="grid grid-cols-3 gap-2 min-[380px]:grid-cols-4">
+      {data.map(({ tableId, tableNumber, status }) => {
+        const label = String(tableNumber);
+        const current = label === String(table);
+        const state =
+          status === 'available' ? available : status === 'occupied' ? occupied : unavailable;
+        return (
+          <button
+            key={tableId}
+            type="button"
+            aria-current={current || undefined}
+            disabled={busy !== null || current || status !== 'available'}
+            onClick={() => selectTable(label)}
+            className={cn(
+              'flex min-h-16 flex-col items-center justify-center rounded-12 border py-2',
+              state.style,
+              current && status !== 'occupied' && 'ring-2 ring-brand ring-offset-1',
+            )}
+          >
+            <span className="text-16 font-semibold">{label}</span>
+            <span className="text-[11px] font-medium">
+              {busy === label ? 'Moving?' : state.label}
+            </span>
+            {current && <span className="text-[10px] font-semibold">Your table</span>}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
