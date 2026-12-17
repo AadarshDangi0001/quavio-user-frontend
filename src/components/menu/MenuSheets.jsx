@@ -265,7 +265,7 @@ export function RequestServiceSheet({ open, onClose }) {
       setNote('');
       setPending(null);
       notify(
-        `${SERVICE_TYPES.find((s) => s.id === type)?.title || 'Request'} sent · your waiter is on the way`,
+        `${(types || SERVICE_TYPES).find((s) => s.id === type)?.title || 'Request'} sent · your waiter is on the way`,
       );
     } catch (err) {
       notify(err.message, { tone: 'error' });
@@ -282,7 +282,7 @@ export function RequestServiceSheet({ open, onClose }) {
       </span>
       <div className="mt-6 grid grid-cols-2 gap-3">
         {(types || SERVICE_TYPES).map((s) => {
-          const Icon = SERVICE_ICONS[s.id];
+          const Icon = SERVICE_ICONS[s.id] || MessageSquare;
           const done = sent?.type === s.id;
           const picked = pending === s.id;
           return (
@@ -429,13 +429,13 @@ function TableGrid({ restaurantId, onClose }) {
   if (error)
     return (
       <Note>
-        Couldn?t load tables.{' '}
+        Couldn’t load tables.{' '}
         <button type="button" className="underline" onClick={reload}>
           Retry
         </button>
       </Note>
     );
-  if (!data) return <p role="status">Checking availability?</p>;
+  if (!data) return <p role="status">Checking availability…</p>;
   if (!data.length) return <Note>No tables listed at this restaurant.</Note>;
 
   return (
@@ -460,7 +460,7 @@ function TableGrid({ restaurantId, onClose }) {
           >
             <span className="text-16 font-semibold">{label}</span>
             <span className="text-[11px] font-medium">
-              {busy === label ? 'Moving?' : state.label}
+              {busy === label ? 'Moving…' : state.label}
             </span>
             {current && <span className="text-[10px] font-semibold">Your table</span>}
           </button>

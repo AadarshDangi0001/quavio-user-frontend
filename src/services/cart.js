@@ -4,7 +4,7 @@ import { toOrder, totalsFor } from './mappers';
 import { itemsById, loadMenu } from './menu';
 import { apiError, nextId } from './request';
 import { readDine, touchDine } from './session';
-import { getVenue } from './venue';
+import { getVenue, syncMovedTable } from './venue';
 
 /**
  * The cart lives in this browser (the backend has no cart): one per restaurant, kept in
@@ -162,15 +162,21 @@ export async function removeCoupon() {
  * Returns the order; `couponError` is set when the cart's coupon was refused.
  */
 export async function placeOrder({ payMode = 'later' } = {}) {
-  const dine = readDine();
-  if (!dine) throw apiError('Scan your table QR to start ordering');
+  if (!readDine()) throw apiError('Scan your table QR to start ordering');
   const cart = readCart();
   if (!cart.lines.length) throw apiError('Your cart is empty');
+  // If staff moved your party, send this order to the table you're at now.
+  await syncMovedTable().catch(() => null);
+  const dine = readDine();
 
+  // The coupon goes with the order: the backend applies it before the kitchen can accept
+  // (auto-accepted orders start "preparing", when a coupon could no longer be added).
   let placed;
+  let couponError = null;
   try {
-    ({ order: placed } = await http.post('/public/orders', {
+    ({ order: placed, couponError = null } = await http.post('/public/orders', {
       tableId: dine.tableId,
+      ...(cart.coupon ? { couponCode: cart.coupon } : {}),
       items: cart.lines.map((l) => ({
         foodId: l.itemId,
         quantity: l.qty,
@@ -184,16 +190,6 @@ export async function placeOrder({ payMode = 'later' } = {}) {
     if (err.status === 409 && /limit/.test(err.message))
       throw apiError(err.message, 409, 'limit_exceeded');
     throw err;
-  }
-
-  let couponError = null;
-  if (cart.coupon) {
-    try {
-      const res = await http.post(`/public/orders/${placed._id}/coupon`, { code: cart.coupon });
-      placed = res.order || placed;
-    } catch (err) {
-      couponError = err.message;
-    }
   }
 
   writeCart(empty(dine.restaurantId));

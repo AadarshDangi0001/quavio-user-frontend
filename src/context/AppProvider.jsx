@@ -4,7 +4,7 @@ import { getSession } from '@/services/auth';
 import { getCart } from '@/services/cart';
 import { getGroupTab } from '@/services/groupTab';
 import { getNotifications } from '@/services/profile';
-import { getDineSession } from '@/services/venue';
+import { getDineSession, syncMovedTable } from '@/services/venue';
 
 import { AppContext } from './appContext';
 
@@ -37,6 +37,15 @@ export default function AppProvider({ children }) {
   useEffect(() => {
     refreshAll().finally(() => setReady(true));
   }, [refreshAll]);
+
+  // Staff can move a seated party to another table; pick that up once we know who you are.
+  const signedIn = Boolean(session?.signedIn);
+  useEffect(() => {
+    if (!signedIn) return;
+    syncMovedTable()
+      .then((moved) => moved && refreshDine())
+      .catch(() => {});
+  }, [signedIn, refreshDine]);
 
   // While a Group Tab is open, poll so new members and their orders show up
   // (not while the page is hidden; coming back refreshes straight away).

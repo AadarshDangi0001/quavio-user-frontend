@@ -143,28 +143,65 @@ export const SERVICE_TYPES = [
   { id: 'other', type: 'other', title: 'Other Request', hint: 'Type a custom request' },
 ];
 
-/** The service shortcuts this restaurant shows (all of them if it hasn't chosen). */
+/**
+ * A shortcut the restaurant named itself ("custom:Bring the bill"). It is sent as an
+ * "other" request whose message is the label, so staff see exactly what was tapped.
+ */
+const customServiceType = (key) => {
+  const label = key.slice('custom:'.length).trim();
+  return { id: key, type: 'other', title: label, hint: 'Tap to send to staff', message: label };
+};
+
+const serviceTypeFor = (key) =>
+  key?.startsWith('custom:')
+    ? customServiceType(key)
+    : SERVICE_TYPES.find((s) => s.id === key || s.type === key);
+
+/** The service shortcuts this restaurant chose, in its order (none when it turned them off). */
 export async function getServiceTypes() {
   const session = readDine();
   if (!session) return SERVICE_TYPES;
   const { displayedServiceRequests: shown } = await http.get('/public/service-requests/displayed', {
     restaurantId: session.restaurantId,
   });
-  if (!Array.isArray(shown) || !shown.length) return SERVICE_TYPES;
-  return SERVICE_TYPES.filter((s) => s.id === 'other' || shown.includes(s.type));
+  if (!Array.isArray(shown)) return SERVICE_TYPES;
+  return shown.map(serviceTypeFor).filter(Boolean);
+}
+
+/**
+ * Staff may have moved your party to another table. Point this visit at the table you're
+ * at now so new orders and requests reach it. Needs sign-in; returns the new session or null.
+ */
+export async function syncMovedTable() {
+  const session = readDine();
+  if (!session?.tableId || !session.startedAt) return null;
+  const table = await http.get(`/public/tables/${session.tableId}/current`, {
+    since: session.startedAt,
+  });
+  if (!table || String(table.tableId) === session.tableId) return null;
+  venueCache = null;
+  return writeDine({
+    ...session,
+    tableId: String(table.tableId),
+    tableNumber: table.tableNumber,
+    table: tableLabel(table.tableNumber),
+    section: table.section,
+  });
 }
 
 /** Call waiter, water, … for your table. Needs sign-in. */
 export async function requestService({ type, note }) {
+  if (!readDine()) throw apiError('Scan your table QR first');
+  await syncMovedTable().catch(() => null);
   const session = readDine();
-  if (!session) throw apiError('Scan your table QR first');
-  const kind = SERVICE_TYPES.find((s) => s.id === type || s.type === type);
+  const kind = serviceTypeFor(type);
   if (!kind) throw apiError('Choose what you need');
   if (kind.id === 'other' && !note?.trim()) throw apiError('Tell us what you need');
+  const message = kind.message || note?.trim();
   await http.post('/public/service-requests', {
     tableId: session.tableId,
     type: kind.type,
-    ...(note?.trim() ? { message: note.trim().slice(0, 300) } : {}),
+    ...(message ? { message: message.slice(0, 300) } : {}),
   });
   return {
     id: `req_${Date.now()}`,
