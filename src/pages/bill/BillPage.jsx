@@ -2,7 +2,6 @@ import {
   Check,
   ChevronRight,
   Info,
-  LayoutGrid,
   Pencil,
   ReceiptText,
   Share2,
@@ -244,12 +243,6 @@ function SoloBill({ bill, reload }) {
       </Button>
       <p className="-mt-2 text-center text-12 text-ink-3">
         Split bill available in Group Tab sessions
-      </p>
-      <Button block variant="outline" icon={LayoutGrid} to="/bill/add-table">
-        Pay for another table?
-      </Button>
-      <p className="-mt-2 text-center text-12 text-ink-3">
-        Cover another active table at {bill.venue.name}.
       </p>
       <Sheet
         open={counter}
@@ -584,18 +577,7 @@ function Bill() {
       <PageHeader
         title={bill.tab?.isHost === false ? 'Bills' : 'Your Bill'}
         subtitle={`Table ${bill.table} · ${date(bill.at)} · ${time(bill.at)}`}
-        actions={
-          <>
-            {!grouped && (
-              <IconButton
-                icon={LayoutGrid}
-                label="Pay for another table"
-                onClick={() => navigate('/bill/add-table')}
-              />
-            )}
-            <IconButton icon={Share2} label="Share bill" onClick={() => setSheet('share')} />
-          </>
-        }
+        actions={<IconButton icon={Share2} label="Share bill" onClick={() => setSheet('share')} />}
       />
       <div className="flex flex-col gap-4 px-4">
         <BillHero />
