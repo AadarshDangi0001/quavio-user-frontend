@@ -36,6 +36,7 @@ import {
   getCategories,
   getCategory,
   getItem,
+  getPopularItems,
   getPopularSearches,
   getSection,
   searchMenu,
@@ -70,6 +71,39 @@ const ListSkeleton = () => (
     ))}
   </div>
 );
+
+export function PopularPage() {
+  const { data: items, error, reload } = useApi(getPopularItems, []);
+  const { quickAdd, sheet } = useQuickAdd();
+  const { cart } = useApp();
+
+  return (
+    <RequireTable>
+      <Page nav>
+        <PageHeader title="Popular Here" fallback="/menu" />
+        {error ? (
+          <ErrorState error={error} onRetry={reload} />
+        ) : !items ? (
+          <ListSkeleton />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title="No popular dishes available right now"
+            action={<Link to="/menu">Browse menu</Link>}
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-3 px-4 pt-2 pb-28">
+            {items.map((item) => (
+              <DishTile key={item.id} item={item} onAdd={quickAdd} className="w-full" />
+            ))}
+          </div>
+        )}
+        <CartBar cart={cart} />
+        {sheet}
+      </Page>
+    </RequireTable>
+  );
+}
 
 /** 04 · All Categories. */
 export function AllCategoriesPage() {

@@ -170,6 +170,7 @@ export const router = createBrowserRouter([
           { path: '/menu/categories', element: page(browse, 'AllCategoriesPage') },
           { path: '/menu/categories/:id', element: page(browse, 'CategoryPage') },
           { path: '/menu/section/:id', element: page(browse, 'SectionPage') },
+          { path: '/menu/popular', element: page(browse, 'PopularPage') },
           { path: '/menu/search', element: page(browse, 'SearchPage') },
           { path: '/cart', element: page(() => import('@/pages/cart/CartPage')) },
           { path: '/orders', element: page(() => import('@/pages/orders/OrdersPage')) },
