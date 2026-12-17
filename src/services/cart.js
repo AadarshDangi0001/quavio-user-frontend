@@ -81,25 +81,33 @@ const sameOptions = (a = [], b = []) =>
  * Add a dish. `options` are the picks from the Customise sheet: [{ group, id, label, price }]
  * where group is 'portion' (half/full) or 'addons'. Identical picks merge into one line.
  */
-export async function addToCart({ itemId, qty = 1, options = [], note = '' }) {
+export async function addToCart({ itemId, qty = 1, options = [], note = '', replaceLineId }) {
   if (!readDine()) throw apiError('Scan your table QR to start ordering');
   const { items } = await loadMenu();
   const item = items.find((i) => i.id === itemId);
   if (!item) throw apiError('This dish is no longer available', 404);
   if (!item.available) throw apiError(`${item.name} is unavailable right now`);
   const cart = readCart();
+  let index = cart.lines.length;
+  if (replaceLineId != null) {
+    index = cart.lines.findIndex((line) => line.id === replaceLineId && line.itemId === itemId);
+    if (index < 0) throw apiError('That item is no longer in your cart', 404);
+    cart.lines.splice(index, 1);
+  }
   const kitchenNote = String(note || '')
     .trim()
     .slice(0, 140);
   const existing = cart.lines.find(
     (l) => l.itemId === itemId && sameOptions(l.options, options) && (l.note || '') === kitchenNote,
   );
+  if (existing && replaceLineId != null && existing.qty + qty > MAX_QTY)
+    throw apiError(`You can have up to ${MAX_QTY} of the same dish`);
   if (existing) existing.qty = Math.min(existing.qty + qty, MAX_QTY);
   else {
     if (cart.lines.length >= MAX_LINES)
       throw apiError(`An order can have up to ${MAX_LINES} different dishes`);
-    cart.lines.push({
-      id: nextId('line'),
+    cart.lines.splice(index, 0, {
+      id: replaceLineId ?? nextId('line'),
       itemId,
       name: item.name,
       image: item.image,
