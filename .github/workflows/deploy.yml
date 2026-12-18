@@ -1,0 +1,80 @@
+# Guest app ko DigitalOcean droplet par deploy karta hai.
+# main par push hote hi chalta hai, ya Actions tab se haath se.
+# Build GitHub par hota hai (droplet par RAM kam hai), sirf dist/ server par jata hai.
+# Rollback: Actions tab mein purane successful run ko "Re-run all jobs" karo,
+# wo usi commit ko dobara build karke deploy kar dega.
+# Env: repo Settings → Secrets and variables → Actions → Variables mein VITE_* badlo, phir re-run.
+
+name: Deploy Guest app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-user-frontend
+  cancel-in-progress: false
+
+env:
+  DEPLOY_HOST: ${{ vars.DEPLOY_HOST || '139.59.95.6' }}
+  DEPLOY_USER: ${{ vars.DEPLOY_USER || 'root' }}
+  DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS || '139.59.95.6 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH+GlhqQEbLefujUSLP86AGYJ/q0EG1utZiCT7fnQLJS' }}
+  APP_DIR: /var/www/user-frontend
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+        env:
+          HUSKY: 0
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        env:
+          VITE_APP_NAME: ${{ vars.VITE_APP_NAME || 'Quavio' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '/api/v1' }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || '' }}
+        run: |
+          {
+            echo "VITE_APP_NAME=$VITE_APP_NAME"
+            echo "VITE_API_BASE_URL=$VITE_API_BASE_URL"
+            echo "VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID"
+            [ -n "${VITE_USE_MOCKS+x}" ] && echo "VITE_USE_MOCKS=$VITE_USE_MOCKS"
+            [ -n "${VITE_GUEST_APP_URL+x}" ] && echo "VITE_GUEST_APP_URL=$VITE_GUEST_APP_URL"
+            true
+          } > .env.production
+          cat .env.production
+          npm run build
+
+      - name: SSH setup
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::error::DEPLOY_SSH_KEY secret missing. Repo Settings → Secrets and variables → Actions mein add karo."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Upload and switch
+        run: |
+          SSH="ssh -i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes"
+          rsync -az --no-owner --no-group --delete -e "$SSH" dist/ "$DEPLOY_USER@$DEPLOY_HOST:$APP_DIR/dist-new/"
+          # Purana build dist-prev mein rehta hai (turant haath se rollback ke liye)
+          $SSH "$DEPLOY_USER@$DEPLOY_HOST" "cd '$APP_DIR' && rm -rf dist-prev && { [ ! -d dist ] || mv dist dist-prev; } && mv dist-new dist && echo 'Live: $GITHUB_SHA'"

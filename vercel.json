@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://quavio-backend.onrender.com/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://app.139-59-95-6.sslip.io/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
