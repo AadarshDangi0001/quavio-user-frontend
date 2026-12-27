@@ -1,4 +1,4 @@
-import { Check, Clock, HandPlatter } from 'lucide-react';
+import { HandPlatter } from 'lucide-react';
 
 import { Page, PageHeader } from '@/components/layout/Page';
 import RequireTable from '@/components/layout/RequireTable';
@@ -16,69 +16,16 @@ import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import { useTicker } from '@/hooks/useCountdown';
 import { getTableOrders } from '@/services/orders';
-import { cn } from '@/utils/cx';
 import { money, time } from '@/utils/format';
 
-const STATUS = {
-  received: { label: 'Received', tone: 'grey' },
-  preparing: { label: 'Preparing', tone: 'amber' },
-  ready: { label: 'Ready', tone: 'green' },
-  delivered: { label: 'Served ✓', tone: 'green' },
-  cancelled: { label: 'Cancelled', tone: 'red' },
-};
-const STEPS = ['Received', 'Preparing', 'Ready', 'Served'];
 const ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
 
-function Tracker({ order }) {
+/** Number and time of the current order. */
+function OrderSummary({ order }) {
   return (
-    <div className="rounded-16 bg-mint-2 p-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-18 font-medium text-brand">Order #{order.number}</h2>
-        <span className="text-12 text-ink-2">Placed at {time(order.placedAt)}</span>
-      </div>
-      <ol className="mt-5 grid grid-cols-4">
-        {STEPS.map((s, i) => {
-          const done = i <= order.step;
-          return (
-            <li key={s} className="relative flex flex-col items-center gap-2.5">
-              {i > 0 && (
-                <span
-                  className={cn(
-                    'absolute top-[10px] right-1/2 h-0.5 w-full',
-                    i <= order.step ? 'bg-brand' : 'bg-mint-line',
-                  )}
-                  aria-hidden
-                />
-              )}
-              <span
-                className={cn(
-                  'relative z-10 flex items-center justify-center rounded-full',
-                  i < order.step || (done && i === 3)
-                    ? 'size-[22px] bg-brand text-white'
-                    : done
-                      ? 'size-[22px] border-[5px] border-brand bg-white'
-                      : 'mt-[5px] size-3 bg-brand/80',
-                )}
-              >
-                {(i < order.step || (done && i === 3)) && <Check size={12} strokeWidth={3} />}
-              </span>
-              <span
-                className={cn(
-                  'text-12',
-                  i === order.step ? 'font-semibold text-brand' : 'text-ink-2',
-                )}
-              >
-                {s}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      {order.eta && (
-        <p className="mt-5 flex items-center gap-2 border-t border-mint-line/60 pt-3 text-15 text-brand">
-          <Clock size={16} aria-hidden /> Estimated ready in {order.eta}
-        </p>
-      )}
+    <div className="flex items-center justify-between rounded-16 bg-mint-2 p-4">
+      <h2 className="text-18 font-medium text-brand">Order #{order.number}</h2>
+      <span className="text-12 text-ink-2">Placed at {time(order.placedAt)}</span>
     </div>
   );
 }
@@ -97,7 +44,7 @@ function Orders() {
         className="flex-1 justify-center"
         action={<Button to="/menu">Browse menu</Button>}
       >
-        Orders you place at this table show up here with live kitchen status.
+        Orders you place at this table show up here.
       </EmptyState>
     );
 
@@ -115,7 +62,7 @@ function Orders() {
   );
   return (
     <div className="flex flex-col gap-4 px-4">
-      <Tracker order={active} />
+      <OrderSummary order={active} />
       {orders.map((o, idx) => (
         <section key={o.id} className="rounded-16 border border-line p-4">
           <div className="flex items-center justify-between border-b border-line pb-3">
@@ -143,7 +90,7 @@ function Orders() {
                     <span className="block truncate text-12 text-ink-3 italic">“{l.note}”</span>
                   )}
                 </span>
-                <Badge tone={STATUS[l.status].tone}>{STATUS[l.status].label}</Badge>
+                {l.status === 'cancelled' && <Badge tone="red">Cancelled</Badge>}
                 <span className="w-14 text-right text-15 font-medium">
                   {money(l.unitPrice * l.qty)}
                 </span>
@@ -173,7 +120,7 @@ function Orders() {
   );
 }
 
-/** 12 · Orders — live tracker + every round you ordered at this table. */
+/** 12 · Orders — every round you ordered at this table. */
 export default function OrdersPage() {
   return (
     <RequireTable title="Orders">

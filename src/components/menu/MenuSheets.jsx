@@ -165,7 +165,6 @@ export function FilterSheet({ open, onClose, value = {}, onApply }) {
     }));
   const groups = [
     ['diet', 'Dietary preferences', 'Show only items matching your diet.'],
-    ['allergens', 'Avoid these allergens', 'We’ll hide items containing these ingredients.'],
     ['attributes', 'Quick attributes', 'Optional refinements.'],
   ];
   const n = countFilters(f);
@@ -470,7 +469,7 @@ function TableGrid({ restaurantId, onClose }) {
   );
 }
 
-/** Venue Wi-Fi details (from the Open · Directions · Wifi chips). */
+/** Venue Wi-Fi details (from the Wifi chip). */
 export function WifiSheet({ open, onClose, venue }) {
   if (!venue?.wifi) return null;
   return (

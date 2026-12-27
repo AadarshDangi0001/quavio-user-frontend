@@ -295,20 +295,18 @@ const DIETS = [
   { id: 'egg', label: 'Eggetarian', dot: 'bg-egg' },
   { id: 'jain', label: 'Jain' },
 ];
-const ALLERGIES = ['Peanuts', 'Tree Nuts', 'Dairy', 'Gluten', 'Shellfish', 'Soy', 'Eggs', 'Fish'];
 
-/** Dietary Preferences — diet radio + allergy chips. */
+/** Dietary Preferences — diet radio. */
 export function DietPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { user, refreshSession } = useApp();
   const [diet, setDiet] = useState(user?.preferences?.diet || 'nonveg');
-  const [allergies, setAllergies] = useState(['Peanuts', 'Dairy']);
   const [busy, setBusy] = useState(false);
 
   const finish = async (save) => {
     setBusy(save);
-    await completeOnboarding({ preferences: save ? { diet, allergies } : {} });
+    await completeOnboarding({ preferences: save ? { diet } : {} });
     await refreshSession();
     navigate(nextStep(params, '/onboarding/done'), { replace: true });
   };
@@ -354,23 +352,6 @@ export function DietPage() {
           ))}
         </div>
       </fieldset>
-      <h2 className="mt-8 text-15 font-semibold text-brand">Allergies</h2>
-      <div className="mt-3 flex flex-wrap gap-2.5">
-        {ALLERGIES.map((a) => {
-          const on = allergies.includes(a);
-          return (
-            <Chip
-              key={a}
-              selected={on}
-              onClick={() =>
-                setAllergies(on ? allergies.filter((x) => x !== a) : [...allergies, a])
-              }
-            >
-              {a}
-            </Chip>
-          );
-        })}
-      </div>
     </SetupFrame>
   );
 }

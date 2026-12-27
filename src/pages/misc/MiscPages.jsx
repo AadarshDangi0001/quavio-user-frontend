@@ -42,8 +42,8 @@ const privacyTopics = [
   },
   {
     icon: Utensils,
-    title: 'Food preferences and allergies',
-    body: 'You can save dietary preferences and allergies in your profile. If you include an allergy or dietary request in a kitchen note, restaurant staff can read it with your order. Share only the details they need to prepare your food.',
+    title: 'Food preferences',
+    body: 'You can save dietary preferences in your profile. If you include an allergy or dietary request in a kitchen note, restaurant staff can read it with your order. Share only the details they need to prepare your food.',
   },
   {
     icon: QrCode,

@@ -10,8 +10,8 @@ import {
   LogOut,
   MapPin,
   Repeat,
+  Salad,
   Shield,
-  ShieldAlert,
   UserRound,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -58,7 +58,7 @@ export default function ProfilePage() {
             </button>
             <Group title="Account">
               <ListRow icon={UserRound} label="Manage Profile" to="/profile/edit" />
-              <ListRow icon={ShieldAlert} label="Allergies & Diet" to="/profile/allergies" />
+              <ListRow icon={Salad} label="Diet Preferences" to="/profile/allergies" />
               <ListRow
                 icon={Heart}
                 label="Favourite Categories"

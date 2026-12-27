@@ -1,9 +1,7 @@
 import {
   Bell,
   ChevronDown,
-  CircleDot,
   ConciergeBell,
-  MapPin,
   Search,
   SlidersHorizontal,
   Users,
@@ -71,7 +69,7 @@ export function MenuTopBar({ onTable }) {
   );
 }
 
-/** Venue photo with name, Open · Directions · Wifi chips and a one-line intro. */
+/** Venue photo with name, Wifi chip and a one-line intro. */
 export function VenueBanner({ venue, onWifi, compact }) {
   return (
     <div className={cn('relative overflow-hidden rounded-16', compact ? 'h-[150px]' : 'h-[170px]')}>
@@ -79,39 +77,15 @@ export function VenueBanner({ venue, onWifi, compact }) {
       <span className="absolute inset-0 bg-gradient-to-b from-black/10 to-black/75" aria-hidden />
       <div className="absolute inset-x-3.5 bottom-3 flex flex-col gap-1.5 text-white">
         <h1 className="text-28 leading-8 font-semibold">{venue.name}</h1>
-        <div className="flex flex-wrap gap-1.5">
-          <span className="inline-flex h-6 items-center gap-1 rounded-full bg-white/20 px-2 text-11 backdrop-blur">
-            <CircleDot size={10} className={venue.openNow ? 'text-[#7ee08a]' : 'text-danger'} />{' '}
-            {venue.openNow ? 'Open' : 'Closed'}
-          </span>
-          {venue.address && (
-            <a
-              href={`https://maps.google.com/?q=${encodeURIComponent(venue.address)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-6 items-center gap-1 rounded-full bg-white/20 px-2 text-11 backdrop-blur hover:bg-white/30"
-            >
-              <MapPin size={11} /> Directions
-            </a>
-          )}
-          {venue.wifi && (
-            <button
-              type="button"
-              onClick={onWifi}
-              className="inline-flex h-6 items-center gap-1 rounded-full bg-white/20 px-2 text-11 backdrop-blur hover:bg-white/30"
-            >
-              <Wifi size={11} /> Wifi
-            </button>
-          )}
-          {venue.tags.map((t) => (
-            <span
-              key={t}
-              className="inline-flex h-6 items-center rounded-full bg-white/20 px-2 text-11 backdrop-blur"
-            >
-              {t}
-            </span>
-          ))}
-        </div>
+        {venue.wifi && (
+          <button
+            type="button"
+            onClick={onWifi}
+            className="inline-flex h-6 items-center gap-1 self-start rounded-full bg-white/20 px-2 text-11 backdrop-blur hover:bg-white/30"
+          >
+            <Wifi size={11} /> Wifi
+          </button>
+        )}
         <p className="truncate text-12 text-white/90">
           {venue.tagline
             ? `${venue.tagline.slice(0, 48)}${venue.tagline.length > 48 ? '…' : ''} `

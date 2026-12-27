@@ -20,7 +20,6 @@ import {
   ErrorState,
   IconButton,
   Img,
-  Note,
   SearchField,
   Sheet,
   Skeleton,
@@ -212,9 +211,6 @@ export function CategoryPage() {
                 />
               ))}
             </section>
-            <Note>
-              Items may contain nuts, dairy, or gluten. Tap any item for full allergen details.
-            </Note>
           </div>
         )}
         <CartBar cart={cart} />
@@ -327,11 +323,7 @@ export function SectionPage() {
             </div>
             {n > 0 && (
               <div className="-mt-1 flex flex-wrap gap-1.5">
-                {[
-                  ...(filters.diet || []),
-                  ...(filters.allergens || []).map((a) => `No ${a}`),
-                  ...(filters.attributes || []),
-                ].map((t) => (
+                {[...(filters.diet || []), ...(filters.attributes || [])].map((t) => (
                   <span
                     key={t}
                     className="inline-flex h-6 items-center rounded-full bg-mint px-2.5 text-12 text-brand"

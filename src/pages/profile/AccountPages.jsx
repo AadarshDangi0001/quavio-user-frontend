@@ -1,14 +1,4 @@
-import {
-  Camera,
-  CreditCard,
-  Lock,
-  MapPin,
-  Pencil,
-  Plus,
-  ShieldAlert,
-  Smartphone,
-  Trash2,
-} from 'lucide-react';
+import { Camera, CreditCard, Lock, MapPin, Pencil, Plus, Smartphone, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -25,7 +15,6 @@ import {
   EmptyState,
   ErrorState,
   IconButton,
-  Note,
   RadioDot,
   Segmented,
   Sheet,
@@ -231,18 +220,6 @@ export function ManageProfilePage() {
   );
 }
 
-const ALLERGENS = [
-  'Nuts',
-  'Gluten',
-  'Dairy',
-  'Shellfish',
-  'Eggs',
-  'Soy',
-  'Sesame',
-  'Peanuts',
-  'Wheat',
-  'Other',
-];
 const DIETARY = [
   'Vegetarian',
   'Vegan',
@@ -256,25 +233,22 @@ const DIETARY = [
 ];
 const SPICE = ['Mild', 'Medium', 'Spicy', 'Extra Spicy'];
 
-/** 04 · Allergies & Diet. */
+/** 04 · Diet & spice preferences. */
 export function AllergiesPage() {
   const { user, refreshSession } = useApp();
   const p = user?.preferences || {};
-  const [allergies, setAllergies] = useState(p.allergies || []);
   const [dietary, setDietary] = useState(p.dietary || []);
   const [spice, setSpice] = useState(p.spice || 'Medium');
   const [busy, setBusy] = useState(false);
-  const toggle = (list, set, v) =>
-    set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const save = async () => {
     setBusy(true);
-    await updatePreferences({ allergies, dietary, spice });
+    await updatePreferences({ dietary, spice });
     await refreshSession();
     setBusy(false);
     notify('Preferences saved');
   };
   return (
-    <RequireAuth title="Allergies & Diet">
+    <RequireAuth title="Diet Preferences">
       <Page
         footer={
           <Button block size="lg" onClick={save} loading={busy} className="tracking-wide">
@@ -283,34 +257,13 @@ export function AllergiesPage() {
         }
       >
         <PageHeader
-          title="Allergies & Diet"
+          title="Diet Preferences"
           titleClassName="text-brand"
           fallback="/profile"
           border
           actions={<SaveButton onClick={save} loading={busy} />}
         />
         <div className="flex flex-col gap-6 px-5 pt-5">
-          <Note icon={ShieldAlert} tone="red">
-            Your allergy selections are shared with venues to keep you safe.
-          </Note>
-          <section>
-            <h2 className="t-overline text-ink-1">Your allergies</h2>
-            <p className="mt-1 text-14 text-ink-2">
-              Select all that apply. Venues will be alerted.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {ALLERGENS.map((a) => (
-                <Chip
-                  key={a}
-                  variant="sand"
-                  selected={allergies.includes(a)}
-                  onClick={() => toggle(allergies, setAllergies, a)}
-                >
-                  {a}
-                </Chip>
-              ))}
-            </div>
-          </section>
           <section>
             <h2 className="t-overline text-ink-1">Dietary preferences</h2>
             <p className="mt-1 text-14 text-ink-2">Helps us personalise your menu.</p>

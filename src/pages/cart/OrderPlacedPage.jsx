@@ -1,4 +1,4 @@
-import { Check, Clock, Gauge, ReceiptText } from 'lucide-react';
+import { Check, Gauge, ReceiptText } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 
 import { Badge, Button, ErrorState, Skeleton } from '@/components/ui';
@@ -6,33 +6,7 @@ import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import { useTicker } from '@/hooks/useCountdown';
 import { getOrder } from '@/services/orders';
-import { cn } from '@/utils/cx';
 import { money, pluralize } from '@/utils/format';
-
-const ORDER_STEPS = ['Placed', 'Accepted', 'Preparing', 'Served'];
-
-/** Four-segment kitchen progress (Placed · Accepted · Preparing · Served). */
-export function OrderSteps({ step }) {
-  // step: 0 received → Accepted lit; 1 preparing; 2 ready; 3 delivered
-  const lit = Math.min(4, step + 2);
-  return (
-    <div className="mt-3 grid grid-cols-4 gap-1.5">
-      {ORDER_STEPS.map((s, i) => (
-        <div key={s} className="flex flex-col gap-2">
-          <span
-            className={cn(
-              'h-1 rounded-full',
-              i < lit - 1 ? 'bg-brand' : i === lit - 1 ? 'bg-gold' : 'bg-sand-2',
-            )}
-          />
-          <span className={cn('text-12', i < lit ? 'font-medium text-ink-1' : 'text-ink-3')}>
-            {s}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /** C-05 / C-11 · Your order has been placed. */
 export default function OrderPlacedPage() {
@@ -47,14 +21,6 @@ export default function OrderPlacedPage() {
 
   const inGroup = order.payMode === 'group' && tab;
   const total = order.total;
-  const progress = {
-    received: 'Waiting for the kitchen to accept',
-    preparing: 'Being prepared',
-    ready: 'Ready — on its way to you',
-    delivered: 'Served — enjoy!',
-    cancelled: 'Cancelled by the restaurant',
-  }[order.status];
-
   return (
     <div className="flex min-h-dvh flex-col bg-gradient-to-b from-mint-2 to-white to-40% px-5 pt-[max(40px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))]">
       <div className="flex flex-col items-center text-center">
@@ -71,19 +37,11 @@ export default function OrderPlacedPage() {
       </div>
 
       <div className="mt-8 flex flex-col gap-3">
-        <div className="rounded-16 border border-line bg-white p-4 shadow-card">
-          <div className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-10 bg-mint-2 text-brand">
-              <Clock size={20} aria-hidden />
-            </span>
-            <span>
-              <span className="block text-16 font-semibold text-ink-1">{progress}</span>
-              <span className="text-12 text-ink-2">The kitchen has your order</span>
-            </span>
-          </div>
-          <OrderSteps step={order.step} />
-        </div>
-
+        {order.status === 'cancelled' && (
+          <p className="rounded-14 bg-danger-wash px-4 py-3 text-14 font-medium text-danger">
+            Cancelled by the restaurant
+          </p>
+        )}
         <div className="flex items-center gap-3 rounded-16 border border-line bg-white p-4">
           <span className="flex size-10 items-center justify-center rounded-10 bg-mint-2 text-brand">
             <ReceiptText size={20} aria-hidden />

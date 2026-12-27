@@ -2,7 +2,7 @@ import { ChefHat, ChevronDown, ChevronUp, Clock, Flame, Plus } from 'lucide-reac
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { Img, Stepper, Tag, VegMark } from '@/components/ui';
+import { Img, Stepper, VegMark } from '@/components/ui';
 import { cn } from '@/utils/cx';
 import { money } from '@/utils/format';
 
@@ -101,7 +101,7 @@ export function CategoryTile({ to, name, count, image, unavailable, className })
 }
 
 /**
- * Menu list card (03 · menu-items): tags, veg mark, name, description, price, photo with badge + ADD.
+ * Menu list card (03 · menu-items): veg mark, name, description, price, photo with badge + ADD.
  * When the plain item is already in the cart, ADD turns into a − n + stepper.
  */
 export function ItemCard({ item, onAdd, line, onQty, qty }) {
@@ -115,9 +115,6 @@ export function ItemCard({ item, onAdd, line, onQty, qty }) {
       <Link to={`/menu/item/${item.id}`} className="flex min-w-0 flex-1 flex-col gap-1.5 py-1">
         <span className="flex flex-wrap items-center gap-1.5">
           <VegMark type={item.veg} size={14} />
-          {item.allergens.slice(0, 2).map((a) => (
-            <Tag key={a}>{a}</Tag>
-          ))}
         </span>
         <span className="text-16 font-medium text-ink-1">{item.name}</span>
         <span className="line-clamp-2 text-11 text-ink-3">{item.short}</span>

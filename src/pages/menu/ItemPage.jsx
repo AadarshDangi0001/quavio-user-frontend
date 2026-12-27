@@ -23,7 +23,7 @@ import { notify } from '@/utils/notify';
 
 const ATTR_TONES = { Veg: 'green', 'Chef’s Pick': 'gold', Signature: 'mint' };
 
-/** 08 · Item detail — hero photo, tags, description, allergens, quantity, add to cart. */
+/** 08 · Item detail — hero photo, tags, description, quantity, add to cart. */
 export default function ItemPage() {
   const { id } = useParams();
   const { data: item, error, reload } = useApi(() => getItem(id), [id]);
@@ -120,22 +120,6 @@ export default function ItemPage() {
         <p className="border-b border-line pb-5 text-15 leading-[22px] text-ink-2">
           {item.description}
         </p>
-        <section className="flex flex-col gap-2.5">
-          <h2 className="text-20 font-semibold text-brand">Allergen Info</h2>
-          {item.allergens.length ? (
-            <div className="flex flex-wrap gap-2">
-              {item.allergens.map((a) => (
-                <Tag key={a} tone="grey" className="h-6 px-2 text-12">
-                  {a}
-                </Tag>
-              ))}
-            </div>
-          ) : (
-            <p className="text-14 text-ink-2">
-              No common allergens listed. Ask your server if you have a specific allergy.
-            </p>
-          )}
-        </section>
         <div className="flex items-center justify-between">
           <h2 className="text-17 text-16 font-semibold text-brand">Select Quantity</h2>
           {item.groups.length ? (
