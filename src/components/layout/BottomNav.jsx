@@ -15,12 +15,7 @@ function Item({ to, icon: Icon, label, active, badge }) {
       aria-current={active ? 'page' : undefined}
     >
       <span className="relative">
-        <Icon
-          size={22}
-          strokeWidth={active ? 2.25 : 1.75}
-          fill={active && Icon === House ? 'currentColor' : 'none'}
-          aria-hidden
-        />
+        <Icon size={22} strokeWidth={active ? 2.25 : 1.75} fill="none" aria-hidden />
         {badge > 0 && (
           <span className="absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
             {badge}

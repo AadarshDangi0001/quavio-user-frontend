@@ -577,7 +577,8 @@ function Bill() {
       <PageHeader
         title={bill.tab?.isHost === false ? 'Bills' : 'Your Bill'}
         subtitle={`Table ${bill.table} · ${date(bill.at)} · ${time(bill.at)}`}
-        actions={<IconButton icon={Share2} label="Share bill" onClick={() => setSheet('share')} />}
+        // Share bill button hidden for now.
+        // actions={<IconButton icon={Share2} label="Share bill" onClick={() => setSheet('share')} />}
       />
       <div className="flex flex-col gap-4 px-4">
         <BillHero />

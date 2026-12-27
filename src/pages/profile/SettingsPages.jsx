@@ -240,19 +240,28 @@ function ChoicePage({ title, options, value, onPick }) {
     <Page>
       <PageHeader title={title} fallback="/profile" />
       <div className="mx-5 mt-2 divide-y divide-line rounded-14 border border-line">
-        {options.map(({ key, label, sub, icon: Icon }) => (
+        {options.map(({ key, label, sub, icon: Icon, disabled }) => (
           <button
             key={key}
             type="button"
-            onClick={() => onPick(key)}
-            className="flex w-full items-center gap-3 px-4 py-3.5 text-left"
+            onClick={() => {
+              if (disabled) return notify(`${label} is coming soon`);
+              onPick(key);
+            }}
+            aria-disabled={disabled || undefined}
+            className={cn(
+              'flex w-full items-center gap-3 px-4 py-3.5 text-left',
+              disabled && 'cursor-not-allowed opacity-40',
+            )}
           >
             {Icon && <Icon size={20} className="text-ink-2" aria-hidden />}
             <span className="flex-1">
               <span className="block text-16">{label}</span>
               {sub && <span className="text-12 text-ink-3">{sub}</span>}
             </span>
-            {value === key && <Check size={20} className="text-brand" aria-label="Selected" />}
+            {!disabled && value === key && (
+              <Check size={20} className="text-brand" aria-label="Selected" />
+            )}
           </button>
         ))}
       </div>
@@ -268,15 +277,16 @@ export function LanguagePage() {
       <ChoicePage
         title="Language"
         value={user?.preferences.language}
-        options={LANGUAGES.map(([label, key]) => ({ key, label, sub: label === key ? null : key }))}
+        options={LANGUAGES.map(([label, key]) => ({
+          key,
+          label,
+          sub: label === key ? null : key,
+          disabled: key !== 'English',
+        }))}
         onPick={async (language) => {
           await updatePreferences({ language });
           await refreshSession();
-          notify(
-            language === 'English'
-              ? 'Language set to English'
-              : `${language} is coming soon — menus stay in English for now`,
-          );
+          notify('Language set to English');
         }}
       />
     </RequireAuth>
@@ -293,13 +303,13 @@ export function ThemePage() {
         value={user?.preferences.theme}
         options={[
           { key: 'Light', label: 'Light', icon: Sun },
-          { key: 'Dark', label: 'Dark', sub: 'Coming soon', icon: Moon },
+          { key: 'Dark', label: 'Dark', sub: 'Coming soon', icon: Moon, disabled: true },
           { key: 'System', label: 'Match device', icon: Smartphone },
         ]}
         onPick={async (theme) => {
           await updatePreferences({ theme });
           await refreshSession();
-          notify(theme === 'Dark' ? 'Dark theme is coming soon' : `Theme set to ${theme}`);
+          notify(`Theme set to ${theme}`);
         }}
       />
     </RequireAuth>
