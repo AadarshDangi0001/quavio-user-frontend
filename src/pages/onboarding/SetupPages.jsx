@@ -210,7 +210,11 @@ export function CreateProfilePage() {
       photo,
     });
     await refreshSession();
-    navigate(nextStep(params, '/onboarding/diet'));
+    // Dietary preferences onboarding hidden for now; go straight to done.
+    // navigate(nextStep(params, '/onboarding/diet'));
+    await completeOnboarding({});
+    await refreshSession();
+    navigate(nextStep(params, '/onboarding/done'), { replace: true });
   };
 
   return (
@@ -222,7 +226,13 @@ export function CreateProfilePage() {
           </Button>
           <button
             type="button"
-            onClick={() => navigate(nextStep(params, '/onboarding/diet'))}
+            onClick={async () => {
+              // Dietary preferences onboarding hidden for now; go straight to done.
+              // navigate(nextStep(params, '/onboarding/diet'));
+              await completeOnboarding({});
+              await refreshSession();
+              navigate(nextStep(params, '/onboarding/done'), { replace: true });
+            }}
             className="h-10 text-16 font-medium text-brand"
           >
             Skip for now

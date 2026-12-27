@@ -15,7 +15,9 @@ export function SplashPage() {
   const { signedIn, guest, onboarded } = useApp();
   useEffect(() => {
     const t = setTimeout(() => {
-      if (signedIn && !onboarded) navigate('/onboarding/favourites', { replace: true });
+      // Favourites onboarding hidden for now; go straight to profile setup.
+      // if (signedIn && !onboarded) navigate('/onboarding/favourites', { replace: true });
+      if (signedIn && !onboarded) navigate('/onboarding/profile', { replace: true });
       else navigate(signedIn || guest ? '/home' : '/welcome', { replace: true });
     }, 1400);
     return () => clearTimeout(t);
@@ -64,7 +66,9 @@ export function WelcomePage() {
     setSkipping(true);
     await continueAsGuest();
     await refreshSession();
-    navigate('/permissions/location?guest=1', { replace: true });
+    // Permissions onboarding hidden for now; go straight to home.
+    // navigate('/permissions/location?guest=1', { replace: true });
+    navigate('/home', { replace: true });
   };
 
   return (
