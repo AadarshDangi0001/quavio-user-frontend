@@ -133,7 +133,11 @@ export function CustomiseSheet({ item, open, onClose, onAdd, line }) {
                   onClick={() => toggle(g, o.id)}
                 >
                   {o.label}
-                  {o.price ? ` (+₹${o.price})` : ''}
+                  {g.id === 'portion'
+                    ? ` · ${money(item.price + o.price)}`
+                    : o.price
+                      ? ` (+₹${o.price})`
+                      : ''}
                 </Chip>
               ))}
             </div>
@@ -164,9 +168,12 @@ export function FilterSheet({ open, onClose, value = {}, onApply }) {
       [key]: s[key]?.includes(v) ? s[key].filter((x) => x !== v) : [...(s[key] || []), v],
     }));
   const groups = [
-    ['diet', 'Dietary preferences', 'Show only items matching your diet.'],
+    // Dietary preferences hidden for now.
+    // ['diet', 'Dietary preferences', 'Show only items matching your diet.'],
     ['attributes', 'Quick attributes', 'Optional refinements.'],
   ];
+  // "Available Now" and "Under ₹500" hidden for now.
+  const HIDDEN_ATTRIBUTES = ['Available Now', 'Under ₹500'];
   const n = countFilters(f);
   return (
     <Sheet
@@ -208,16 +215,18 @@ export function FilterSheet({ open, onClose, value = {}, onApply }) {
           <h3 className="t-overline text-brand">{title}</h3>
           <p className="mt-1 text-13 text-ink-2">{hint}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {filterOptions[key].map((o) => (
-              <Chip
-                key={o}
-                variant="soft"
-                selected={f[key]?.includes(o)}
-                onClick={() => toggle(key, o)}
-              >
-                {o}
-              </Chip>
-            ))}
+            {filterOptions[key]
+              .filter((o) => !HIDDEN_ATTRIBUTES.includes(o))
+              .map((o) => (
+                <Chip
+                  key={o}
+                  variant="soft"
+                  selected={f[key]?.includes(o)}
+                  onClick={() => toggle(key, o)}
+                >
+                  {o}
+                </Chip>
+              ))}
           </div>
         </section>
       ))}

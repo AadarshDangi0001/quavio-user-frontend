@@ -32,10 +32,13 @@ function useAfterAuth() {
   return async (isNew) => {
     await refreshAll();
     const next = params.get('next');
-    if (isNew)
-      navigate(`/permissions/location${next ? `?next=${encodeURIComponent(next)}` : ''}`, {
-        replace: true,
-      });
+    // Permissions (location/camera/notifications) + favourites onboarding hidden for now.
+    // To re-enable, restore the line below instead of going straight to /onboarding/profile.
+    // if (isNew)
+    //   navigate(`/permissions/location${next ? `?next=${encodeURIComponent(next)}` : ''}`, {
+    //     replace: true,
+    //   });
+    if (isNew) navigate('/onboarding/profile', { replace: true });
     else navigate(next || '/home', { replace: true });
   };
 }
@@ -97,7 +100,9 @@ export function LoginPage() {
     await continueAsGuest();
     await refreshSession();
     if (next) navigate(next, { replace: true });
-    else navigate('/permissions/location?guest=1', { replace: true });
+    // Permissions onboarding hidden for now; go straight to home.
+    // else navigate('/permissions/location?guest=1', { replace: true });
+    else navigate('/home', { replace: true });
   };
 
   return (
@@ -149,7 +154,7 @@ export function LoginPage() {
               autoComplete="tel-national"
               placeholder="Phone number"
               value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 11))}
+              onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
               error={error}
               autoFocus
             />

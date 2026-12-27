@@ -31,7 +31,8 @@ export default function ItemPage() {
   const { add, qtyOf } = useCartActions();
   const [qty, setQty] = useState(1);
   const [customise, setCustomise] = useState(false);
-  const [fav, setFav] = useState(false);
+  // Favourite (heart) button hidden for now; re-enable this with the button below.
+  // const [fav, setFav] = useState(false);
   const [busy, setBusy] = useState(false);
 
   if (error)
@@ -87,6 +88,7 @@ export default function ItemPage() {
                 }
               }}
             />
+            {/* Favourite (heart) button hidden for now.
             <IconButton
               icon={Heart}
               tone="glass"
@@ -98,6 +100,7 @@ export default function ItemPage() {
                 notify(fav ? 'Removed from favourites' : 'Saved to favourites');
               }}
             />
+            */}
           </div>
         </div>
       </div>

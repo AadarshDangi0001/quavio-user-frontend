@@ -183,6 +183,7 @@ function Cart() {
         subtitle={`${venue.name} · Table ${table}`}
         actions={
           <>
+            {/* Share bill button hidden for now.
             <IconButton
               icon={Share2}
               label="Share bill"
@@ -190,6 +191,7 @@ function Cart() {
               size={38}
               onClick={() => setSheet('share')}
             />
+            */}
             <IconButton
               icon={Trash2}
               label="Delete cart"
@@ -250,18 +252,18 @@ function Cart() {
               {cart.suggestions.map((s) => (
                 <div
                   key={s.id}
-                  className="relative w-[124px] shrink-0 overflow-hidden rounded-12 border border-line"
+                  className="relative flex w-[124px] shrink-0 flex-col overflow-hidden rounded-12 border border-line"
                 >
                   <Link
                     to={`/menu/item/${s.id}`}
                     aria-label={`View ${s.name}`}
                     className="absolute inset-0 z-10 rounded-12 focus-visible:outline-offset-[-2px]"
                   />
-                  <Img src={s.image} className="h-[72px]" />
-                  <div className="p-2">
+                  <Img src={s.image} className="h-[72px] shrink-0" />
+                  <div className="flex flex-1 flex-col p-2">
                     <p className="truncate text-12 font-medium">{s.name}</p>
-                    <p className="text-10 text-ink-3">{s.serves || s.short}</p>
-                    <div className="mt-1 flex items-center justify-between">
+                    <p className="line-clamp-2 text-10 text-ink-3">{s.serves || s.short}</p>
+                    <div className="mt-auto flex items-center justify-between pt-1">
                       <span className="text-13 font-semibold">{money(s.price)}</span>
                       <div className="relative z-20">
                         <AddDot onClick={() => add(s)} label={`Add ${s.name}`} />

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '@/utils/cx';
@@ -12,12 +12,19 @@ let locks = 0;
 /** Shared open/close behaviour: Esc to close, body scroll lock, focus the panel, return focus after. */
 function useOverlay(open, onClose) {
   const panel = useRef(null);
+  // Callers often pass a fresh onClose closure on every render (e.g. one that also resets
+  // local state). Routing calls through a ref keeps this effect tied only to `open`, so typing
+  // inside the sheet never re-triggers it and steals focus back to the panel mid-keystroke.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
   useEffect(() => {
     if (!open) return undefined;
     const prev = document.activeElement;
     locks += 1;
     document.body.style.overflow = 'hidden';
-    const onKey = (e) => e.key === 'Escape' && onClose?.();
+    const onKey = (e) => e.key === 'Escape' && onCloseRef.current?.();
     document.addEventListener('keydown', onKey);
     const t = setTimeout(() => panel.current?.focus({ preventScroll: true }), 30);
     return () => {
@@ -27,7 +34,7 @@ function useOverlay(open, onClose) {
       if (!locks) document.body.style.overflow = '';
       prev?.focus?.({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
   return panel;
 }
 
@@ -50,6 +57,31 @@ export function Sheet({
 }) {
   const panel = useOverlay(open, closable ? onClose : undefined);
   const titleId = useId();
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef(null);
+
+  // Drag the handle down to dismiss, like a native bottom sheet.
+  const onDragStart = (e) => {
+    if (!closable) return;
+    drag.current = { startY: e.clientY, startTime: Date.now() };
+    setDragging(true);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onDragMove = (e) => {
+    if (!drag.current) return;
+    setDragY(Math.max(0, e.clientY - drag.current.startY));
+  };
+  const onDragEnd = (e) => {
+    if (!drag.current) return;
+    const delta = e.clientY - drag.current.startY;
+    const velocity = delta / (Date.now() - drag.current.startTime || 1);
+    drag.current = null;
+    setDragging(false);
+    setDragY(0);
+    if (delta > 100 || velocity > 0.5) onClose?.();
+  };
+
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50">
@@ -69,13 +101,20 @@ export function Sheet({
         tabIndex={-1}
         className={cn(
           'absolute inset-x-0 bottom-0 frame flex max-h-[92dvh] animate-sheet-in flex-col rounded-t-28 bg-white shadow-sheet outline-none',
+          !dragging && 'transition-transform duration-200',
           className,
         )}
+        style={dragY ? { transform: `translateY(${dragY}px)` } : undefined}
       >
-        <span
-          className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-sand-line"
-          aria-hidden
-        />
+        <div
+          className="touch-none pt-2.5 pb-1"
+          onPointerDown={closable ? onDragStart : undefined}
+          onPointerMove={onDragMove}
+          onPointerUp={onDragEnd}
+          onPointerCancel={onDragEnd}
+        >
+          <span className="mx-auto block h-1 w-10 shrink-0 rounded-full bg-sand-line" aria-hidden />
+        </div>
         {title && (
           <div className="flex items-start gap-3 px-6 pt-4 pb-1">
             <div className="min-w-0 flex-1">
