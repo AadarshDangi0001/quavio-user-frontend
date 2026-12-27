@@ -116,7 +116,6 @@ export function LoginPage() {
               placeholder="e.g. Priya Sharma"
               value={name}
               onChange={(e) => setName(e.target.value.slice(0, 60))}
-              error={error}
               autoFocus
             />
             <TextField
@@ -126,7 +125,8 @@ export function LoginPage() {
               autoComplete="email"
               placeholder="you@example.com"
               value={email}
-              onChange={(e) => setEmail(e.target.value.trim())}
+              onChange={(e) => (setEmail(e.target.value.trim()), setError(''))}
+              error={error}
             />
             <button
               type="button"
