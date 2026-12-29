@@ -154,6 +154,24 @@ export async function getSection(id) {
   return { section, sections, groups };
 }
 
+/**
+ * Every section, each with its own tab-per-subcategory groups — for the Browse menu's one
+ * continuous scroll, where both the section picker and the category tabs follow what's on
+ * screen instead of being scoped to a single section.
+ */
+export async function getAllSections() {
+  const { sections, categories, items } = await loadMenu();
+  return sections
+    .map((section) => ({
+      section,
+      groups: categories
+        .filter((c) => c.section === section.id)
+        .map((c) => ({ ...c, items: items.filter((i) => i.category === c.id) }))
+        .filter((g) => g.items.length),
+    }))
+    .filter((s) => s.groups.length);
+}
+
 export async function getItem(id) {
   const { items } = await loadMenu();
   const item = items.find((i) => i.id === id);
