@@ -1,4 +1,5 @@
 import { Check, Minus, Plus } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 
 import { cn } from '@/utils/cx';
 
@@ -144,20 +145,44 @@ export function Segmented({ value, onChange, options, className }) {
 
 /** Underlined uppercase tabs (ALL / STARTERS / BIRYANIS…). Scrolls sideways. */
 export function UnderlineTabs({ value, onChange, options, className }) {
+  const containerRef = useRef(null);
+  const activeRef = useRef(null);
+
+  // Keep the active tab in view as `value` changes from outside (e.g. page scroll-spy),
+  // not just when the user taps a tab themselves. Scroll only this strip's own scrollLeft —
+  // scrollIntoView() here could also nudge the page's vertical scroll since this sits inside
+  // a sticky header, which made the whole page jump up/down on every tab change.
+  useEffect(() => {
+    const container = containerRef.current;
+    const btn = activeRef.current;
+    if (!container || !btn) return;
+    const target = btn.offsetLeft - (container.clientWidth - btn.clientWidth) / 2;
+    container.scrollTo({
+      left: Math.max(0, target),
+      behavior: 'smooth',
+    });
+  }, [value]);
+
   return (
     <div
+      ref={containerRef}
       role="tablist"
-      className={cn('no-scrollbar flex gap-6 overflow-x-auto border-b border-line', className)}
+      tabIndex={-1}
+      className={cn(
+        'no-scrollbar flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line outline-none',
+        className,
+      )}
     >
       {options.map((o) => (
         <button
           key={o.value}
+          ref={value === o.value ? activeRef : undefined}
           type="button"
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            '-mb-px shrink-0 border-b-2 pt-1 pb-3 text-13 font-medium tracking-wide uppercase transition-colors',
+            '-mb-px shrink-0 border-b-2 pt-1 pb-3 text-13 font-medium tracking-wide uppercase transition-colors outline-none',
             value === o.value ? 'border-brand text-brand' : 'border-transparent text-ink-2',
           )}
         >

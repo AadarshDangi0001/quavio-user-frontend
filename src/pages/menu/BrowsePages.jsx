@@ -250,8 +250,7 @@ export function SectionPage() {
   const setVeg = (v) => setFilters((f) => ({ ...f, veg: f.veg === v ? undefined : v }));
 
   const [activeSectionId, setActiveSectionId] = useState(id);
-  const [activeGroupId, setActiveGroupId] = useState('all');
-  const activeSection = sections.find((s) => s.section.id === activeSectionId) || sections[0];
+  const [activeGroupId, setActiveGroupId] = useState('');
 
   // Section picker + category tabs + veg filter stay fixed at the top; measure their
   // height so sections/groups can offset their scroll position and scroll-spy underneath them.
@@ -307,10 +306,14 @@ export function SectionPage() {
     return () => observer.disconnect();
   }, [sections, offset]);
 
-  // Scroll-spy within the active section: which category tab to highlight.
+  // Scroll-spy across every category in the whole menu (every section's), not just the
+  // active section's — the tab bar lists all of them, so it tracks all of them in order.
   useEffect(() => {
-    if (!activeSection) return undefined;
-    const els = activeSection.groups.map((g) => groupRefs.current[g.id]).filter(Boolean);
+    if (!sections.length) return undefined;
+    const els = sections
+      .flatMap((s) => s.groups)
+      .map((g) => groupRefs.current[g.id])
+      .filter(Boolean);
     if (!els.length) return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -324,13 +327,12 @@ export function SectionPage() {
     );
     els.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, [activeSection, offset]);
+  }, [sections, offset]);
 
   const jumpToGroup = (value) => {
     setActiveGroupId(value);
     suppressSpy.current = true;
-    const el = value === 'all' ? sectionRefs.current[activeSectionId] : groupRefs.current[value];
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    groupRefs.current[value]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setTimeout(() => {
       suppressSpy.current = false;
     }, 700);
@@ -366,10 +368,12 @@ export function SectionPage() {
     />
   );
 
-  // Tab labels/picker stay stable off the raw (unfiltered) section, same as before — only the
+  // Tab labels/picker stay stable off the raw (unfiltered) data, same as before — only the
   // items rendered below are filtered, so a veg/attribute filter never makes the tabs flicker.
   const rawActiveSection =
     allSections?.find((s) => s.section.id === activeSectionId) || allSections?.[0];
+  // Every category across every section, in menu order — the tab bar lists all of them.
+  const allGroups = useMemo(() => allSections?.flatMap((s) => s.groups) || [], [allSections]);
 
   return (
     <RequireTable>
@@ -411,12 +415,7 @@ export function SectionPage() {
                   <UnderlineTabs
                     value={activeGroupId}
                     onChange={jumpToGroup}
-                    options={[
-                      { value: 'all', label: 'All' },
-                      ...(rawActiveSection.groups.length > 1
-                        ? rawActiveSection.groups.map((g) => ({ value: g.id, label: g.name }))
-                        : []),
-                    ]}
+                    options={allGroups.map((g) => ({ value: g.id, label: g.name }))}
                   />
                   <div className="flex items-center gap-2">
                     <Chip
