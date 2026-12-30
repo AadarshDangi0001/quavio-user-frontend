@@ -19,9 +19,9 @@ import {
   BillSummary,
   ItemsCard,
   LineRow,
-  MemberItems,
   OptionCard,
 } from '@/components/bill/BillParts';
+import GroupBillCard from '@/components/group/GroupBillCard';
 import { Page, PageHeader } from '@/components/layout/Page';
 import RequireTable from '@/components/layout/RequireTable';
 import {
@@ -241,9 +241,11 @@ function SoloBill({ bill, reload }) {
           ? `PAY ${m2(bill.own.totals.total)}`
           : `Request bill · ${m2(bill.own.totals.total)}`}
       </Button>
-      <p className="-mt-2 text-center text-12 text-ink-3">
-        Split bill available in Group Tab sessions
-      </p>
+      {bill.venue.groupTab?.enabled !== false && (
+        <p className="-mt-2 text-center text-12 text-ink-3">
+          Split bill available in Group Tab sessions
+        </p>
+      )}
       <Sheet
         open={counter}
         onClose={() => setCounter(false)}
@@ -390,8 +392,7 @@ function GroupBill({ bill, reload, onSettle }) {
     );
   return (
     <>
-      <MemberItems members={bill.group.byMember} />
-      <BillSummary totals={bill.group.totals} />
+      <GroupBillCard tabId={tab.id} />
       {tab.isHost ? (
         <HostSettleActions bill={bill} reload={reload} onSettle={onSettle} />
       ) : (
@@ -402,6 +403,27 @@ function GroupBill({ bill, reload, onSettle }) {
       )}
     </>
   );
+}
+
+/**
+ * What the host owes once a split is chosen (null before that): their unpaid and paid shares.
+ * A covered share of someone else is already part of the host's own.
+ */
+function hostShare(bill) {
+  if (!bill.tab?.isHost || !bill.settlement) return null;
+  const all = bill.settlement.shares;
+  const mine = all.filter((s) => s.you && s.status !== 'covered');
+  const counted = all.filter((s) => s.status !== 'covered');
+  const add = (rows) => rows.reduce((a, s) => a + s.amount, 0);
+  const due = add(mine.filter((s) => s.status === 'unpaid'));
+  return {
+    amount: add(mine),
+    due,
+    paid: mine.length > 0 && due === 0,
+    methods: [...new Set(mine.filter((s) => s.status === 'paid').map((s) => s.method))].join(' + '),
+    paidCount: counted.filter((s) => s.status === 'paid').length,
+    count: counted.length,
+  };
 }
 
 /** ST-08 (view only) and ST-09 (pay my share) for members; "my bill" for hosts. */
@@ -483,27 +505,53 @@ function MyBill({ bill, onGroup }) {
     );
   }
 
+  const split = hostShare(bill);
+  // Nothing of the split falls on the host (they ordered nothing in "pay individually").
+  const nothingDue = split && split.amount === 0;
+
   return (
     <>
       <Card className="p-4 shadow-card">
         <div className="flex items-start justify-between">
           <span>
-            <span className="t-overline text-ink-3">Your bill</span>
-            <span className="block text-32 font-semibold text-ink-1">{money(bill.mine.total)}</span>
+            <span className="t-overline text-ink-3">{split ? 'Your share' : 'Your bill'}</span>
+            <span className="block text-32 font-semibold text-ink-1">
+              {money(split ? split.amount : bill.mine.total)}
+            </span>
+            {split && (
+              <span className="block text-12 text-ink-2">
+                {split.paidCount} of {split.count} paid
+              </span>
+            )}
           </span>
-          <Badge tone="red" dot>
-            Unpaid
-          </Badge>
+          {nothingDue ? (
+            <Badge tone="mint">Nothing to pay</Badge>
+          ) : split?.paid ? (
+            <Badge tone="green" icon={Check}>
+              Paid · {split.methods}
+            </Badge>
+          ) : (
+            <Badge tone="red" dot>
+              Unpaid
+            </Badge>
+          )}
         </div>
+        {split?.due > 0 && (
+          <Button block className="mt-3" onClick={() => navigate('/payment?type=share')}>
+            Pay my share {money(split.due)}
+          </Button>
+        )}
         {bill.mine.addedToGroup && (
           <div className="mt-3 flex gap-3 rounded-12 bg-mint-2 p-3">
             <IconBubble icon={Users} tone="brand" size={32} className="rounded-8" />
             <span>
               <span className="block text-14 font-semibold text-brand">Added to {tab.name}</span>
               <span className="text-12 text-ink-2">
-                {tab.isHost
-                  ? 'You’re the host — settle the whole tab from Group bill.'
-                  : `${tab.hostName.split(' ')[0]} (host) settles this bill. You don’t need to pay.`}
+                {split
+                  ? 'Everyone’s shares are in Group bill.'
+                  : tab.isHost
+                    ? 'You’re the host — settle the whole tab from Group bill.'
+                    : `${tab.hostName.split(' ')[0]} (host) settles this bill. You don’t need to pay.`}
               </span>
             </span>
           </div>
@@ -523,7 +571,11 @@ function MyBill({ bill, onGroup }) {
             <KeyValue label="Your items" value={money(bill.mine.subtotal)} />
             <KeyValue label="GST (5%)" value={money(bill.mine.gst)} />
             <Divider />
-            <KeyValue label="Your bill" value={money(bill.mine.total)} strong />
+            <KeyValue
+              label={split ? 'Your items total' : 'Your bill'}
+              value={money(bill.mine.total)}
+              strong
+            />
           </Card>
         </>
       ) : (
@@ -553,6 +605,21 @@ function MyBill({ bill, onGroup }) {
   );
 }
 
+/** After the tab is settled: its one bill stays here instead of "Nothing to pay yet". */
+function SettledTabBill({ tab }) {
+  return (
+    <>
+      <Note icon={Check} tone="mint">
+        {tab.name} is settled.
+      </Note>
+      <GroupBillCard tabId={tab.id} />
+      <Button block to="/menu">
+        Order more
+      </Button>
+    </>
+  );
+}
+
 function Bill() {
   const navigate = useNavigate();
   const tick = useTicker(5000);
@@ -571,6 +638,9 @@ function Bill() {
 
   const grouped = bill.tab && bill.tab.status !== 'settled';
   const tabView = view || (bill.tab?.isHost ? 'group' : 'mine');
+  // A settled tab stays on this page until the guest orders something of their own.
+  const showsTab = grouped || Boolean(bill.tab && !bill.own.lines.length);
+  const split = hostShare(bill);
 
   return (
     <>
@@ -589,7 +659,12 @@ function Bill() {
               bill.tab.isHost
                 ? [
                     { value: 'group', label: `Group bill · ${money(bill.group.totals.total)}` },
-                    { value: 'mine', label: `My bill · ${money(bill.mine.total)}` },
+                    {
+                      value: 'mine',
+                      label: split
+                        ? `My share · ${money(split.amount)}`
+                        : `My bill · ${money(bill.mine.total)}`,
+                    },
                   ]
                 : [
                     {
@@ -604,8 +679,17 @@ function Bill() {
             }
           />
         )}
-        {!grouped ? (
-          <SoloBill bill={bill} reload={reload} />
+        {!grouped && bill.tab && !bill.own.lines.length ? (
+          <SettledTabBill tab={bill.tab} />
+        ) : !grouped ? (
+          <>
+            <SoloBill bill={bill} reload={reload} />
+            {bill.tab && (
+              <Button variant="outline" to={`/group-tab/bill/${bill.tab.id}`}>
+                View group bill · {bill.tab.name}
+              </Button>
+            )}
+          </>
         ) : tabView === 'group' ? (
           <GroupBill bill={bill} reload={reload} onSettle={() => setSheet('settle')} />
         ) : (
@@ -630,8 +714,8 @@ function Bill() {
         onClose={() => setSheet(null)}
         venue={bill.venue}
         table={bill.table}
-        count={(grouped ? bill.group.lines : bill.own.lines).reduce((a, l) => a + l.qty, 0)}
-        amount={grouped ? bill.group.totals.total : bill.own.totals.total}
+        count={(showsTab ? bill.group.lines : bill.own.lines).reduce((a, l) => a + l.qty, 0)}
+        amount={showsTab ? bill.group.totals.total : bill.own.totals.total}
       />
     </>
   );

@@ -71,41 +71,6 @@ export function ItemsCard({ title = 'Items Ordered', lines, children, className 
   );
 }
 
-/** Items grouped by who ordered them (group bill, host view). */
-export function MemberItems({ members }) {
-  return (
-    <Card className="p-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-15 font-medium text-ink-1">Items Ordered</h2>
-        <Badge tone="mint">
-          {pluralize(
-            members.reduce((a, m) => a + m.lines.length, 0),
-            'item',
-          )}
-        </Badge>
-      </div>
-      <div className="mt-2 divide-y divide-line">
-        {members.map((m) => (
-          <div key={m.id} className="py-3">
-            <div className="flex items-center gap-2.5">
-              <Avatar name={m.name} tone={m.tone} size={28} />
-              <span className="flex-1 text-14 font-medium text-ink-1">
-                {m.you ? `${m.name.split(' ')[0]} (you)` : m.name}
-              </span>
-              <span className="text-14 font-semibold">{money(m.spent)}</span>
-            </div>
-            <div className="mt-1.5 pl-[38px]">
-              {m.lines.map((l, i) => (
-                <LineRow key={`${l.name}-${i}`} line={l} compact thumb={false} />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
-}
-
 /** Subtotal → coupon → CGST/SGST → Grand Total. */
 export function BillSummary({ totals, rows = [], title = 'Bill Summary', className }) {
   return (

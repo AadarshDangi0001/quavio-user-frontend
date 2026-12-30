@@ -130,7 +130,8 @@ export function toTabView(api, menu = {}) {
     limit,
     remaining: limit == null ? null : Math.max(0, limit - spent),
     percent: limit ? Math.min(1, spent / limit) : 0,
-    nearLimit: limit ? spent / limit >= 0.9 : false,
+    nearLimit: api.alertAt80 !== false && limit ? spent / limit >= 0.8 : false,
+    blockOverLimit: api.blockOverLimit !== false,
     settlement,
     myShares: (settlement?.shares || []).filter((s) => s.you && s.status === 'unpaid'),
     createdAt: api.createdAt,
@@ -174,6 +175,64 @@ export async function getGroupTab() {
     /* gone or not ours any more */
   }
   return null;
+}
+
+/**
+ * The whole tab as one bill: every order, its totals, and who paid how much and how.
+ * Totals add up the served orders' bills, the same figures the restaurant sees.
+ */
+export async function getTabBill(tabId) {
+  const { groupTab } = await http.get(`${BASE}/${encodeURIComponent(tabId)}`);
+  const tab = toTabView(groupTab, await itemsById().catch(() => ({})));
+  const orders = groupTab.orders.filter((o) => o.status !== 'cancelled');
+  const bills = orders.map((o) => o.bill).filter((b) => b && b.status !== 'cancelled');
+  const total = (key) => rupees(bills.reduce((a, b) => a + (b[key] || 0), 0));
+  const lead = [...bills].sort((a, b) => new Date(a.generatedAt) - new Date(b.generatedAt))[0];
+
+  // Oldest bill first, as on the restaurant's side; orders not served yet come last.
+  const billedAt = (o) => (o.bill ? new Date(o.bill.generatedAt).getTime() : Infinity);
+  const nameOf = new Map(tab.allMembers.map((m) => [m.id, m]));
+
+  return {
+    name: tab.name,
+    venueName: tab.venue.name,
+    table: tab.table,
+    status: tab.backendStatus,
+    at: tab.settledAt || tab.createdAt,
+    billNumber: lead?.billNumber || null,
+    orders: [...orders]
+      .sort((a, b) => billedAt(a) - billedAt(b))
+      .map((o) => ({
+        id: o.orderId,
+        number: o.orderNumber,
+        by: o.memberName,
+        you: o.you,
+        served: Boolean(o.bill),
+        // The same lines the tab view built for this order, in the same sequence.
+        lines: (nameOf.get(o.userId)?.lines || []).filter((l) => l.id.startsWith(`${o.orderId}-`)),
+        couponCode: o.couponCode,
+        discount: rupees(o.bill?.discountInPaise ?? o.couponDiscountInPaise ?? 0),
+      })),
+    totals: {
+      subtotal: total('subtotalInPaise'),
+      gstRate: bills[0]?.gstRate || 0,
+      cgst: total('cgstInPaise'),
+      sgst: total('sgstInPaise'),
+      total: total('totalInPaise'),
+    },
+    mode: tab.settlement?.mode || null,
+    shares: tab.settlement?.shares || [],
+    paidByMethod: paidByMethod(tab.settlement?.shares || []),
+    stillToPay: Math.max(0, total('totalInPaise') - (tab.settlement?.paid || 0)),
+  };
+}
+
+/** How much came in by each method, e.g. [{ method: 'Cash', amount: 250 }]. */
+function paidByMethod(shares) {
+  const by = new Map();
+  for (const s of shares.filter((x) => x.status === 'paid'))
+    by.set(s.method, (by.get(s.method) || 0) + s.amount);
+  return [...by].map(([method, amount]) => ({ method, amount }));
 }
 
 /** Was I removed from the tab I was on? Shown once on the menu (GT-13). */

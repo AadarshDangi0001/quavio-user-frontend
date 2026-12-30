@@ -237,6 +237,14 @@ export function SettledPage() {
           <span className="text-12 text-ink-2">Group tab orders count too · 3/5 visits</span>
         </span>
       </div>
+      <Button
+        block
+        variant="outline"
+        className="mt-3"
+        onClick={() => navigate(`/group-tab/bill/${bill.tab.id}`)}
+      >
+        View full group bill
+      </Button>
       <div className="mt-auto grid grid-cols-2 gap-3 pt-8">
         <Button
           variant="outline"

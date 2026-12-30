@@ -95,6 +95,10 @@ export const router = createBrowserRouter([
             element: page(() => import('@/pages/group/SettlementPages'), 'SettledPage'),
           },
           {
+            path: '/group-tab/bill/:id',
+            element: page(() => import('@/pages/group/TabBillPage')),
+          },
+          {
             path: '/bill/split',
             element: page(() => import('@/pages/group/SettlementPages'), 'SplitTrackingPage'),
           },
