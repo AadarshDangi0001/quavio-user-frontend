@@ -127,6 +127,10 @@ function MenuHome() {
     else add(item);
   };
 
+  // A tab that is already running stays reachable even if the feature was just switched off.
+  const showGroupTab =
+    venue?.groupTab?.enabled !== false || Boolean(tab && tab.status !== 'settled');
+
   const groupTab = () => {
     if (tab && tab.status !== 'settled')
       navigate(tab.isHost ? '/group-tab/manage' : '/group-tab/active');
@@ -167,10 +171,12 @@ function MenuHome() {
       ) : (
         <div className="flex flex-col gap-7 px-4">
           {venue && <VenueBanner venue={venue} onWifi={() => setSheet('wifi')} />}
-          <div className="-mt-3 grid grid-cols-2 gap-3">
-            <Button icon={Users} onClick={groupTab}>
-              Group Tab
-            </Button>
+          <div className={cn('-mt-3 grid gap-3', showGroupTab ? 'grid-cols-2' : 'grid-cols-1')}>
+            {showGroupTab && (
+              <Button icon={Users} onClick={groupTab}>
+                Group Tab
+              </Button>
+            )}
             <Button icon={ConciergeBell} onClick={() => setSheet('service')}>
               Request Service
             </Button>

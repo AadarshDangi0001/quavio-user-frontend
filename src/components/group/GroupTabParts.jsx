@@ -92,7 +92,10 @@ export function LimitAlert({ tab, onClose }) {
           {tab.name} is at {Math.round(tab.percent * 100)}% of its limit
         </p>
         <p className="text-12 text-ink-2">
-          {money(tab.remaining)} left · guests can’t order beyond {money(tab.limit)}
+          {money(tab.remaining)} left
+          {tab.blockOverLimit
+            ? ` · guests can’t order beyond ${money(tab.limit)}`
+            : ` of ${money(tab.limit)}`}
         </p>
       </div>
       <button type="button" onClick={onClose} aria-label="Dismiss" className="text-ink-3">

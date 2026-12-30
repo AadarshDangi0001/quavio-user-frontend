@@ -47,8 +47,13 @@ function shareTab(tab) {
 
 /** GT-07 · Update tab limit. */
 function LimitSheet({ open, onClose, tab, onSaved }) {
-  const steps = [tab.limit || 2000, (tab.limit || 2000) + 1000, (tab.limit || 2000) + 3000];
-  const [value, setValue] = useState(steps[1]);
+  const { venue } = useApp();
+  const rules = venue?.groupTab;
+  // The restaurant's choices that still cover what's been spent.
+  const presets = (rules?.limits || []).filter((v) => v >= tab.spent);
+  const [value, setValue] = useState(
+    () => presets.find((v) => v !== tab.limit) ?? tab.limit ?? 'custom',
+  );
   const [custom, setCustom] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -103,17 +108,15 @@ function LimitSheet({ open, onClose, tab, onSaved }) {
           value={value}
           onChange={setValue}
           current={tab.limit}
-          options={[
-            { value: steps[0], label: money(steps[0]), hint: 'Current' },
-            { value: steps[1], label: money(steps[1]), hint: 'Recommended' },
-            { value: steps[2], label: money(steps[2]), hint: 'Big night' },
-          ]}
+          options={presets.map((v) => ({ value: v, label: money(v), hint: 'Limit' }))}
+          allowNoLimit={rules?.allowNoLimit}
+          allowCustom={rules?.allowCustom}
           custom={custom}
           onCustom={setCustom}
         />
       </div>
       <Note className="mt-4">
-        The new limit must be higher than what’s already been spent. Members are notified of the
+        The new limit can’t be lower than what’s already been spent. Members are notified of the
         change.
       </Note>
       {error && (
@@ -275,8 +278,9 @@ export default function ManageTabPage() {
 
         {tab.nearLimit && open && (
           <Note icon={TriangleAlert} tone="red">
-            Limit nearly reached. Guests can’t order beyond {money(tab.limit)}
-            {isHost ? ' — update the limit to keep going.' : ' — ask the host to raise it.'}
+            {tab.blockOverLimit
+              ? `Limit nearly reached. Guests can’t order beyond ${money(tab.limit)}${isHost ? ' — update the limit to keep going.' : ' — ask the host to raise it.'}`
+              : `Spending is close to the ${money(tab.limit)} limit.`}
           </Note>
         )}
 

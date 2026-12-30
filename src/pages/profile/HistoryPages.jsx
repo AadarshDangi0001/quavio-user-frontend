@@ -482,6 +482,11 @@ export function ReceiptPage() {
               />
             </div>
           </Card>
+          {r.groupTabId && (
+            <Button variant="outline" to={`/group-tab/bill/${r.groupTabId}`}>
+              View full group bill
+            </Button>
+          )}
           <p className="text-center text-12 text-ink-3">
             Receipt #{r.id} · Table {r.table}
           </p>

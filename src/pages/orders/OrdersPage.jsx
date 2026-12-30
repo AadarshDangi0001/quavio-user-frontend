@@ -113,6 +113,11 @@ function Orders() {
           className="text-18"
         />
       </div>
+      {[...new Set(live.map((o) => o.groupTabId).filter(Boolean))].map((id) => (
+        <Button key={id} variant="outline" to={`/group-tab/bill/${id}`} className="mt-2">
+          View group bill
+        </Button>
+      ))}
       <Button variant="outline" to="/bill" className="mt-2">
         View bill
       </Button>

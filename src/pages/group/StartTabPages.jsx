@@ -26,14 +26,17 @@ import { money } from '@/utils/format';
 import { notify } from '@/utils/notify';
 
 const NAMES = ['Friday Night', 'Birthday Treat', 'Team Lunch', 'Date Night', 'Weekend Brunch'];
-const LIMITS = [
-  { value: 1000, label: '₹1,000', hint: 'Small group' },
-  { value: 2000, label: '₹2,000', hint: 'Popular' },
-  { value: 3000, label: '₹3,000', hint: 'Big night' },
-];
-
 /** Limit picker used on GT-02 and the Update tab limit sheet (GT-07). */
-export function LimitPicker({ value, onChange, options = LIMITS, current, custom, onCustom }) {
+export function LimitPicker({
+  value,
+  onChange,
+  options,
+  current,
+  custom,
+  onCustom,
+  allowNoLimit = true,
+  allowCustom = true,
+}) {
   const isCustom = value === 'custom';
   const tile = (key, label, hint, selected, onClick, disabled) => (
     <button
@@ -79,8 +82,10 @@ export function LimitPicker({ value, onChange, options = LIMITS, current, custom
         )}
       </div>
       <div className="grid grid-cols-2 gap-2.5">
-        {tile('none', 'No Limit', 'Spend freely', value === null, () => onChange(null))}
-        {tile('custom', 'Custom Limit', 'Set amount', isCustom, () => onChange('custom'))}
+        {allowNoLimit &&
+          tile('none', 'No Limit', 'Spend freely', value === null, () => onChange(null))}
+        {allowCustom &&
+          tile('custom', 'Custom Limit', 'Set amount', isCustom, () => onChange('custom'))}
       </div>
       {isCustom && (
         <TextField
@@ -206,13 +211,20 @@ function SignInSheet({ open, onClose, onVerified }) {
 /** GT-02 · Name your Group Tab & set limit. */
 export function NewTabPage() {
   const navigate = useNavigate();
-  const { signedIn, refreshTab } = useApp();
+  const { signedIn, refreshTab, venue } = useApp();
   const [name, setName] = useState('Friday Night');
-  const [limit, setLimit] = useState(2000);
+  // undefined until the guest picks: then the restaurant's own first choice is used.
+  const [picked, setLimit] = useState(undefined);
   const [custom, setCustom] = useState('');
   const [sheet, setSheet] = useState(null);
   const [conflict, setConflict] = useState(null);
   const [busy, setBusy] = useState(false);
+  const rules = venue?.groupTab;
+  const presets = rules?.limits || [];
+  const fallback = presets.includes(2000)
+    ? 2000
+    : (presets[0] ?? (rules?.allowNoLimit ? null : 'custom'));
+  const limit = picked === undefined ? fallback : picked;
   const amount = limit === 'custom' ? Number(custom) || null : limit;
 
   useEffect(() => {
@@ -235,6 +247,8 @@ export function NewTabPage() {
       setBusy(false);
     }
   };
+
+  if (rules && !rules.enabled) return <Navigate to="/menu" replace />;
 
   return (
     <RequireTable title="New Group Tab">
@@ -284,10 +298,20 @@ export function NewTabPage() {
               <Gauge size={20} className="text-brand" aria-hidden /> Group Tab Limit
             </h2>
             <p className="mt-1 text-14 text-ink-2">
-              We automatically prevent guests from ordering beyond the spending limit you set.
+              {rules?.blockOverLimit === false
+                ? 'The limit is a guide: you’ll see the spend against it, but orders aren’t stopped.'
+                : 'We automatically prevent guests from ordering beyond the spending limit you set.'}
             </p>
           </div>
-          <LimitPicker value={limit} onChange={setLimit} custom={custom} onCustom={setCustom} />
+          <LimitPicker
+            value={limit}
+            onChange={setLimit}
+            custom={custom}
+            onCustom={setCustom}
+            options={presets.map((v) => ({ value: v, label: money(v), hint: 'Limit' }))}
+            allowNoLimit={rules?.allowNoLimit}
+            allowCustom={rules?.allowCustom}
+          />
           <Note>
             {amount
               ? `Guests see the ${money(amount)} limit when they join. You can update it anytime from Manage Tab.`

@@ -110,6 +110,14 @@ export function toVenue(r, tables = []) {
     ordering: r.ordering || { status: 'accepting' },
     orderingPaused: r.ordering?.status === 'paused',
     serviceRequestsEnabled: r.serviceRequestsEnabled !== false,
+    /** Group Tab Settings of the restaurant; limits in rupees. */
+    groupTab: {
+      enabled: r.groupTab?.enabled !== false,
+      blockOverLimit: r.groupTab?.blockOverLimit !== false,
+      limits: (r.groupTab?.limitsInPaise || [100000, 200000, 300000]).map(rupees),
+      allowNoLimit: r.groupTab?.allowNoLimit !== false,
+      allowCustom: r.groupTab?.allowCustom !== false,
+    },
     /** GST % the restaurant adds to bills (CGST + SGST, half each). */
     gstRate: r.gstRate || 0,
     tables: tables.map((t) => String(t.tableNumber)),
@@ -329,6 +337,7 @@ export function toReceipt(bill) {
     id: bill.billNumber || String(bill._id),
     billId: String(bill._id),
     orderId: String(bill.orderId),
+    groupTabId: bill.groupTabId || null,
     venue: bill.restaurantName,
     table: bill.tableNumber != null ? String(bill.tableNumber) : '',
     at: bill.paidAt || bill.generatedAt || bill.createdAt,
