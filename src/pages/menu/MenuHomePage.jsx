@@ -130,6 +130,8 @@ function MenuHome() {
   // A tab that is already running stays reachable even if the feature was just switched off.
   const showGroupTab =
     venue?.groupTab?.enabled !== false || Boolean(tab && tab.status !== 'settled');
+  // The restaurant can switch service requests off (panel → Venue Info).
+  const showService = venue?.serviceRequestsEnabled !== false;
 
   const groupTab = () => {
     if (tab && tab.status !== 'settled')
@@ -171,16 +173,25 @@ function MenuHome() {
       ) : (
         <div className="flex flex-col gap-7 px-4">
           {venue && <VenueBanner venue={venue} onWifi={() => setSheet('wifi')} />}
-          <div className={cn('-mt-3 grid gap-3', showGroupTab ? 'grid-cols-2' : 'grid-cols-1')}>
-            {showGroupTab && (
-              <Button icon={Users} onClick={groupTab}>
-                Group Tab
-              </Button>
-            )}
-            <Button icon={ConciergeBell} onClick={() => setSheet('service')}>
-              Request Service
-            </Button>
-          </div>
+          {(showGroupTab || showService) && (
+            <div
+              className={cn(
+                '-mt-3 grid gap-3',
+                showGroupTab && showService ? 'grid-cols-2' : 'grid-cols-1',
+              )}
+            >
+              {showGroupTab && (
+                <Button icon={Users} onClick={groupTab}>
+                  Group Tab
+                </Button>
+              )}
+              {showService && (
+                <Button icon={ConciergeBell} onClick={() => setSheet('service')}>
+                  Request Service
+                </Button>
+              )}
+            </div>
+          )}
           {tab && tab.status !== 'settled' && <GroupTabBar tab={tab} className="-mt-4" />}
 
           {data.popular.length > 0 && (
