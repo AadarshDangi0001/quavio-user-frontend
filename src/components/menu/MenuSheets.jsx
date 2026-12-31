@@ -6,6 +6,7 @@ import {
   Droplet,
   Hand,
   MessageSquare,
+  ScanQrCode,
   Sparkles,
   UtensilsCrossed,
   Wifi,
@@ -13,16 +14,29 @@ import {
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { Button, Chip, Note, RoundStepper, Sheet, TextArea, VegMark } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Chip,
+  IconBubble,
+  ListRow,
+  Note,
+  RoundStepper,
+  Sheet,
+  TextArea,
+  VegMark,
+} from '@/components/ui';
 import { useApp } from '@/context/appContext';
 import { useApi } from '@/hooks/useApi';
 import { filterOptions } from '@/mocks/data/menu';
 import { countFilters } from '@/services/menu';
+import { visitOrders } from '@/services/orders';
 import {
-  changeTable,
   getServiceTypes,
   getTableAvailability,
+  hasPendingTableChangeRequest,
   requestService,
+  requestTableChange,
   SERVICE_TYPES,
 } from '@/services/venue';
 import { cn } from '@/utils/cx';
@@ -368,7 +382,7 @@ export function RequestServiceSheet({ open, onClose }) {
   );
 }
 
-/** "Table T-04 ▾" — switch to another table at the same venue (missing in design). */
+/** "Table T-04 ▾" — see your current table; switching needs a fresh QR scan once you've ordered. */
 export function TableSheet({ open, onClose }) {
   const { venue } = useApp();
   if (!venue) return null;
@@ -379,92 +393,141 @@ export function TableSheet({ open, onClose }) {
       title="Your table"
       subtitle={`${venue.name} · moved tables? Pick your new one so orders reach you.`}
     >
-      {open && <TableGrid key={venue.id} restaurantId={venue.id} onClose={onClose} />}
-      <Note className="mt-5" tone="sand">
-        To start at another restaurant, scan the QR on that table.
-      </Note>
+      {open && <TableSwitcher key={venue.id} restaurantId={venue.id} onClose={onClose} />}
     </Sheet>
   );
 }
 
-const available = {
-  label: 'Available',
-  style: 'border-[#c7ded9] bg-[#f2f8f7] text-emerald-800',
-};
-const occupied = {
-  label: 'Occupied',
-  style: 'border-[#b45309] bg-[#fdf1e1] text-[#b45309]',
-};
-const unavailable = {
-  label: 'Unavailable',
-  style: 'border-dashed border-gray-300 bg-gray-100 text-gray-600',
+const tableState = {
+  available: { label: 'Free', tone: 'mint' },
+  occupied: { label: 'Occupied', tone: 'amber' },
+  unavailable: { label: 'Unavailable', tone: 'grey' },
 };
 
-function TableGrid({ restaurantId, onClose }) {
-  const { table, refreshDine, refreshTab } = useApp();
-  const [busy, setBusy] = useState(null);
+function TableSwitcher({ restaurantId, onClose }) {
+  const navigate = useNavigate();
+  const { table, dine, signedIn } = useApp();
   const { data, error, reload } = useApi(() => getTableAvailability(restaurantId), [restaurantId]);
+  const { data: orders } = useApi(() => visitOrders(), []);
+  const [selected, setSelected] = useState(false);
+  const [requested, setRequested] = useState(() => hasPendingTableChangeRequest(dine?.tableId));
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(reload, 15000);
     return () => window.clearInterval(timer);
   }, [reload]);
 
-  async function selectTable(label) {
-    setBusy(label);
-    try {
-      await changeTable(label);
-      await Promise.all([refreshDine(), refreshTab()]);
-      notify(`Moved to Table ${label}`);
-      onClose();
-    } catch (err) {
-      notify(err.message, { tone: 'error' });
-      reload();
-    } finally {
-      setBusy(null);
-    }
-  }
-
   if (error)
     return (
       <Note>
-        Couldn’t load tables.{' '}
+        Couldn’t load your table.{' '}
         <button type="button" className="underline" onClick={reload}>
           Retry
         </button>
       </Note>
     );
   if (!data) return <p role="status">Checking availability…</p>;
-  if (!data.length) return <Note>No tables listed at this restaurant.</Note>;
+
+  const current = data.find(({ tableId }) => String(tableId) === String(dine?.tableId));
+  const state = tableState[current?.status] || tableState.unavailable;
+  const details = [
+    current?.section,
+    current?.capacity ? `${current.capacity} seats` : null,
+    state.label === 'Free' ? 'Available' : state.label,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const hasOrdered = (orders || []).some(
+    (o) =>
+      String(o.tableId) === String(dine?.tableId) && !['completed', 'cancelled'].includes(o.status),
+  );
+
+  const scanQr = () => {
+    onClose();
+    navigate('/scan');
+  };
+
+  const confirm = async () => {
+    if (!hasOrdered || !selected || requested || busy) return onClose();
+    if (!signedIn) {
+      onClose();
+      return navigate(`/login?next=${encodeURIComponent('/menu')}`);
+    }
+    setBusy(true);
+    try {
+      await requestTableChange();
+      setRequested(true);
+      setSelected(false);
+      notify('Staff notified · they’ll come move you shortly');
+    } catch (err) {
+      notify(err.message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className="grid grid-cols-3 gap-2 min-[380px]:grid-cols-4">
-      {data.map(({ tableId, tableNumber, status }) => {
-        const label = String(tableNumber);
-        const current = label === String(table);
-        const state =
-          status === 'available' ? available : status === 'occupied' ? occupied : unavailable;
-        return (
-          <button
-            key={tableId}
-            type="button"
-            aria-current={current || undefined}
-            disabled={busy !== null || current || status !== 'available'}
-            onClick={() => selectTable(label)}
-            className={cn(
-              'flex min-h-16 flex-col items-center justify-center rounded-12 border py-2',
-              state.style,
-              current && status !== 'occupied' && 'ring-2 ring-brand ring-offset-1',
-            )}
-          >
-            <span className="text-16 font-semibold">{label}</span>
-            <span className="text-[11px] font-medium">
-              {busy === label ? 'Moving…' : state.label}
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between rounded-14 border border-line bg-mint-2 px-4 py-3.5">
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-16 font-semibold text-ink-1">Table {table}</span>
+          {details && <span className="truncate t-caption text-ink-3">{details}</span>}
+        </span>
+        <Badge tone={state.tone}>{state.label}</Badge>
+      </div>
+
+      {hasOrdered ? (
+        <button
+          type="button"
+          aria-pressed={selected}
+          onClick={requested || busy ? undefined : () => setSelected((s) => !s)}
+          disabled={busy || requested}
+          className={cn(
+            'flex w-full items-start gap-3 rounded-14 border px-4 py-3.5 text-left transition-colors disabled:cursor-default',
+            requested
+              ? 'border-brand bg-mint-2'
+              : selected
+                ? 'border-[1.5px] border-brand bg-white ring-2 ring-brand/15'
+                : 'border-dashed border-line hover:border-brand/40',
+          )}
+        >
+          <IconBubble
+            icon={requested ? CircleCheck : Hand}
+            tone={requested ? 'mint' : 'sand'}
+            size={38}
+            className="rounded-12"
+          />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-15 font-semibold text-ink-1">
+              {requested ? 'Request Sent' : 'Request for Table Change'}
             </span>
-            {current && <span className="text-[10px] font-semibold">Your table</span>}
-          </button>
-        );
-      })}
+            <span className="t-caption text-ink-3">
+              {requested
+                ? 'A staff member will come help you move tables'
+                : 'Tap to confirm and ask staff to move you'}
+            </span>
+          </span>
+        </button>
+      ) : (
+        <ListRow
+          icon={ScanQrCode}
+          label="Scan a Different Table QR"
+          description="Point your camera at any table’s QR code"
+          onClick={scanQr}
+          className="rounded-14 border border-dashed border-line"
+        />
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <Button variant="white" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={confirm} loading={busy}>
+          {requested ? 'Done' : hasOrdered && selected ? 'Send Request' : 'Confirm Table'}
+        </Button>
+      </div>
     </div>
   );
 }
