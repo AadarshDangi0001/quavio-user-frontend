@@ -189,6 +189,50 @@ export async function syncMovedTable() {
   });
 }
 
+const TABLE_CHANGE_KEY = 'quavio.tableChangeRequest';
+const TABLE_CHANGE_LOCK_MS = 15 * 60 * 1000; // staff should've acted by then; unlock automatically
+
+/** Has a table-change request already gone out for this table in the last 15 minutes? */
+export function hasPendingTableChangeRequest(tableId) {
+  if (!tableId) return false;
+  try {
+    const sent = JSON.parse(localStorage.getItem(TABLE_CHANGE_KEY) || '{}');
+    const at = sent[tableId];
+    return Boolean(at) && Date.now() - at < TABLE_CHANGE_LOCK_MS;
+  } catch {
+    return false;
+  }
+}
+
+function markTableChangeRequested(tableId) {
+  try {
+    const sent = JSON.parse(localStorage.getItem(TABLE_CHANGE_KEY) || '{}');
+    sent[tableId] = Date.now();
+    localStorage.setItem(TABLE_CHANGE_KEY, JSON.stringify(sent));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Ask staff to move you to another table. Sent to the restaurant as a service
+ * request (type `table_change`) and always goes through, even when the
+ * restaurant has turned off the other service-request shortcuts. Needs sign-in.
+ * Only one can be pending per table at a time — see `hasPendingTableChangeRequest`.
+ */
+export async function requestTableChange(note) {
+  if (!readDine()) throw apiError('Scan your table QR first');
+  await syncMovedTable().catch(() => null);
+  const session = readDine();
+  await http.post('/public/service-requests', {
+    tableId: session.tableId,
+    type: 'table_change',
+    ...(note?.trim() ? { message: note.trim().slice(0, 300) } : {}),
+  });
+  markTableChangeRequested(session.tableId);
+  return { table: session.table, at: new Date().toISOString(), status: 'sent' };
+}
+
 /** Call waiter, water, … for your table. Needs sign-in. */
 export async function requestService({ type, note }) {
   if (!readDine()) throw apiError('Scan your table QR first');
